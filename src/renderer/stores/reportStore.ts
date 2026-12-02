@@ -28,3 +28,11 @@ export const useReportStore = create<ReportStore>()(
     },
   ),
 );
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'report-settings-storage') {
+      useReportStore.persist.rehydrate();
+    }
+  });
+}

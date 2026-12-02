@@ -75,19 +75,18 @@ function toLocalInputDate(tsMs: number): string {
   return `${y}-${m}-${day}`;
 }
 
-function isAllowedWorkerUrl(url: string): boolean {
+function parseWorkerUrl(rawUrl: string): { origin: string; embeddedKey: string | null } | null {
   try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'https:') return true;
-    if (
+    const parsed = new URL(rawUrl.trim());
+    const isHttps = parsed.protocol === 'https:';
+    const isLocalHttp =
       parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-    ) {
-      return true;
-    }
-    return false;
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (!isHttps && !isLocalHttp) return null;
+    const embeddedKey = parsed.searchParams.get('key')?.trim() || null;
+    return { origin: parsed.origin, embeddedKey };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -157,21 +156,32 @@ export default function SettingsReportPage() {
   }, []);
 
   const handleSyncCloud = async () => {
-    const baseUrl = cloudWorkerUrl.trim().replace(/\/+$/, '');
-    if (!baseUrl) {
+    const rawUrl = cloudWorkerUrl.trim();
+    if (!rawUrl) {
       toast.error(t('CloudUrlMissingError'));
       return;
     }
-    if (!isAllowedWorkerUrl(baseUrl)) {
+    const parsedWorker = parseWorkerUrl(rawUrl);
+    if (!parsedWorker) {
       toast.error(t('CloudUrlHttpsError'));
       return;
+    }
+
+    const baseUrl = parsedWorker.origin;
+    let effectiveSecret = cloudApiSecret.trim();
+    if (!effectiveSecret && parsedWorker.embeddedKey) {
+      effectiveSecret = parsedWorker.embeddedKey;
+      setCloudApiSecret(effectiveSecret);
+    }
+    if (rawUrl !== baseUrl) {
+      setCloudWorkerUrl(baseUrl);
     }
 
     setIsSyncing(true);
     try {
       const headers: Record<string, string> = {};
-      if (cloudApiSecret.trim()) {
-        headers.Authorization = `Bearer ${cloudApiSecret.trim()}`;
+      if (effectiveSecret) {
+        headers.Authorization = `Bearer ${effectiveSecret}`;
       }
 
       const resp = await axios.get(`${baseUrl}/api/readings?days=90`, {

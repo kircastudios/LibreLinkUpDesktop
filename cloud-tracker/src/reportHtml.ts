@@ -1316,7 +1316,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <div class="toolbar-row">
         <strong>${escapeHtml(s.toolbarTitle)}</strong>
         <div class="toolbar-actions">
-          <label>${escapeHtml(s.toolbarPatient)}: <input id="inPatient" type="text" value="${escapeHtml(displayPatient)}" style="width:115px"></label>
+          <label>${escapeHtml(s.toolbarPatient)}: <input id="inPatient" type="text" value="${escapeHtml(displayPatient)}" style="width:115px" onkeydown="if(event.key==='Enter')reloadReport()"></label>
           <label>${escapeHtml(s.toolbarPeriod)}:
             <select id="daysSel" onchange="reloadReport()">
               ${[7, 14, 30, 90]
@@ -1341,10 +1341,10 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
               <option value="mmol/L" ${unit === 'mmol/L' ? 'selected' : ''}>mmol/L</option>
             </select>
           </label>
-          <label>${escapeHtml(s.toolbarUrgentLow)}: <input id="inULow" type="number" value="${t.urgentLow}" style="width:50px" title="mg/dL"></label>
-          <label>${escapeHtml(s.toolbarLow)}: <input id="inLow" type="number" value="${t.targetLow}" style="width:50px" title="mg/dL"></label>
-          <label>${escapeHtml(s.toolbarHigh)}: <input id="inHigh" type="number" value="${t.targetHigh}" style="width:50px" title="mg/dL"></label>
-          <label>${escapeHtml(s.toolbarUrgentHigh)}: <input id="inUHigh" type="number" value="${t.urgentHigh}" style="width:50px" title="mg/dL"> <span style="font-size:10px;color:#64748b;">(mg/dL)</span></label>
+          <label>${escapeHtml(s.toolbarUrgentLow)}: <input id="inULow" type="number" value="${t.urgentLow}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
+          <label>${escapeHtml(s.toolbarLow)}: <input id="inLow" type="number" value="${t.targetLow}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
+          <label>${escapeHtml(s.toolbarHigh)}: <input id="inHigh" type="number" value="${t.targetHigh}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
+          <label>${escapeHtml(s.toolbarUrgentHigh)}: <input id="inUHigh" type="number" value="${t.urgentHigh}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"> <span style="font-size:10px;color:#64748b;">(mg/dL)</span></label>
           <button type="button" onclick="reloadReport()">${escapeHtml(s.toolbarApply)}</button>
           <button type="button" onclick="saveDefaultSettings(this)">${escapeHtml(s.toolbarSaveDefault)}</button>
           <button type="button" class="btn-sync" onclick="syncNow(this)">${escapeHtml(s.toolbarSync)}</button>
@@ -1530,12 +1530,18 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       function getBrowserTz() {
         try { return Intl.DateTimeFormat().resolvedOptions().timeZone || CFG.timeZone; } catch { return CFG.timeZone; }
       }
+      function getEffectiveTz() {
+        const qTz = new URL(window.location.href).searchParams.get('tz');
+        if (qTz) return qTz;
+        if (!CFG.tzIsDefault && CFG.timeZone) return CFG.timeZone;
+        return getBrowserTz();
+      }
       function reloadReport() {
         const u = new URL(window.location.href);
         u.searchParams.set('days', document.getElementById('daysSel').value);
         u.searchParams.set('lang', document.getElementById('langSel').value);
         u.searchParams.set('unit', document.getElementById('unitSel').value);
-        u.searchParams.set('tz', u.searchParams.get('tz') || getBrowserTz());
+        u.searchParams.set('tz', getEffectiveTz());
         u.searchParams.set('ulow', document.getElementById('inULow').value);
         u.searchParams.set('low', document.getElementById('inLow').value);
         u.searchParams.set('high', document.getElementById('inHigh').value);
@@ -1559,7 +1565,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
               patientName: document.getElementById('inPatient').value.trim(),
               lang: document.getElementById('langSel').value,
               unit: document.getElementById('unitSel').value,
-              timeZone: getBrowserTz()
+              timeZone: getEffectiveTz()
             })
           });
           const data = await res.json().catch(() => null);

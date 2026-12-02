@@ -32,6 +32,11 @@ export class AudioManager {
         console.log("Audio playback finished.");
       };
 
+      this.audioInstance.onerror = () => {
+        this.isPlaying = false;
+        console.error("Audio playback error.");
+      };
+
       await this.audioInstance.play();
     } catch (err) {
       console.error("Error playing audio:", err);

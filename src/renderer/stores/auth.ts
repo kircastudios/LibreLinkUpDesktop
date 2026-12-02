@@ -34,6 +34,14 @@ const useAuthStore = create<AuthStore>()(
   )
 )
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'auth-storage') {
+      useAuthStore.persist.rehydrate();
+    }
+  });
+}
+
 export {
   useAuthStore
 }

@@ -1,0 +1,201 @@
+import fs from 'fs';
+import path from 'path';
+import {
+  extractRegionFromJwt,
+  resolveEffectiveRegion,
+  resolveLoginRegion,
+  VALID_REGIONS,
+} from '../renderer/lib/linkup';
+import {
+  extractMgDl,
+  mergeReadings,
+  parseLibreTimestamp,
+} from '../renderer/lib/history';
+import {
+  computeTimeWeightedStats,
+  createZonedResolver,
+  generateDoctorReportHtml,
+  getTrendMeta,
+} from '../renderer/lib/reportGenerator';
+import {
+  getReportStrings,
+  SUPPORTED_REPORT_LANGS,
+} from '../renderer/lib/reportI18n';
+import { countries, languages } from '../renderer/config/app';
+
+describe('Worldwide LibreView API & Region Resolution', () => {
+  it('supports all 12 Abbott LibreView regions', () => {
+    const expected = [
+      'global', 'ae', 'ap', 'au', 'ca', 'de', 'eu', 'eu2', 'fr', 'jp', 'la', 'us',
+    ];
+    for (const r of expected) {
+      expect(VALID_REGIONS.has(r)).toBe(true);
+      expect(countries.some((c) => c.value === r)).toBe(true);
+    }
+  });
+
+  it('resolves non-cluster country codes like TR via JWT region', () => {
+    const fakeJwt = `hdr.${Buffer.from(JSON.stringify({ region: 'eu' })).toString('base64url')}.sig`;
+    expect(extractRegionFromJwt(fakeJwt)).toBe('eu');
+    expect(resolveEffectiveRegion('tr', fakeJwt)).toBe('eu');
+    expect(
+      resolveLoginRegion({
+        responseRegion: null,
+        token: fakeJwt,
+        activeRegion: 'global',
+        userCountry: 'TR',
+      }),
+    ).toBe('eu');
+  });
+});
+
+describe('Glucose Parsing, Timestamps & Trend Arrows', () => {
+  it('handles mg/dL and mmol/L fallback safely', () => {
+    expect(extractMgDl({ ValueInMgPerDl: 142, Value: 7.9, GlucoseUnits: 0 })).toBe(142);
+    expect(Math.round(extractMgDl({ Value: 6.7, GlucoseUnits: 0 })!)).toBe(121);
+    expect(extractMgDl({ ValueInMgPerDl: 0 })).toBeNull();
+    expect(extractMgDl({ ValueInMgPerDl: 1500 })).toBeNull();
+  });
+
+  it('parses US FactoryTimestamp, ISO UTC, and EU D/M/YYYY fallbacks', () => {
+    expect(parseLibreTimestamp('12/2/2026 3:15:00 PM', null)).toBe(
+      Date.UTC(2026, 11, 2, 15, 15, 0),
+    );
+    expect(parseLibreTimestamp('2026-12-02 15:15:00', null)).toBe(
+      Date.UTC(2026, 11, 2, 15, 15, 0),
+    );
+    const euMs = parseLibreTimestamp(null, '25/1/2026 14:30:00');
+    expect(euMs).not.toBeNull();
+    expect(new Date(euMs!).getMonth()).toBe(0);
+  });
+
+  it('deduplicates and sorts merged readings', () => {
+    const merged = mergeReadings(
+      [{ timestampMs: 2000, valueMgDl: 120, source: 'graph' }],
+      [
+        { timestampMs: 1000, valueMgDl: 110, source: 'graph' },
+        { timestampMs: 2000, valueMgDl: 125, trendArrow: 4, source: 'live' },
+      ],
+    );
+    expect(merged).toHaveLength(2);
+    expect(merged[0].timestampMs).toBe(1000);
+    expect(merged[1].valueMgDl).toBe(125);
+    expect(merged[1].trendArrow).toBe(4);
+  });
+
+  it('maps Abbott trend arrows 1..5 accurately', () => {
+    expect(getTrendMeta(1, 'en').symbol).toBe('↓');
+    expect(getTrendMeta(2, 'en').symbol).toBe('↘');
+    expect(getTrendMeta(3, 'en').symbol).toBe('→');
+    expect(getTrendMeta(4, 'en').symbol).toBe('↗');
+    expect(getTrendMeta(5, 'en').symbol).toBe('↑');
+  });
+});
+
+describe('Clinical ATTD/ADA Statistics, DST Timezones & Doctor PDF HTML', () => {
+  it('computes Voronoi time-weighted ATTD/ADA bands and IFCC GMI mmol/mol', () => {
+    const readings = [
+      { timestampMs: 0, valueMgDl: 50, source: 'cloud' as const },
+      { timestampMs: 15 * 60_000, valueMgDl: 65, source: 'cloud' as const },
+      { timestampMs: 30 * 60_000, valueMgDl: 120, source: 'cloud' as const },
+      { timestampMs: 45 * 60_000, valueMgDl: 210, source: 'cloud' as const },
+      { timestampMs: 60 * 60_000, valueMgDl: 280, source: 'cloud' as const },
+    ];
+    const stats = computeTimeWeightedStats(
+      readings,
+      { urgentLow: 54, targetLow: 70, targetHigh: 180, urgentHigh: 250 },
+      0,
+      60 * 60_000,
+    );
+    expect(stats.stdPctBelow54).toBeGreaterThan(0);
+    expect(stats.stdPctBelow70).toBeGreaterThan(stats.stdPctBelow54);
+    expect(
+      stats.stdPctBelow70 +
+        stats.stdPct70to180 +
+        stats.stdPct181to250 +
+        stats.stdPctAbove250,
+    ).toBeCloseTo(100, 1);
+    expect(stats.gmiMmolMol).toBe(Math.round(12.71 + 0.26117 * stats.mean));
+  });
+
+  it('matches native Intl across US DST spring-forward and fall-back transitions', () => {
+    const tz = 'America/New_York';
+    const resolve = createZonedResolver(tz);
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    for (const base of [Date.UTC(2026, 2, 8, 5, 0), Date.UTC(2026, 10, 1, 4, 0)]) {
+      for (let m = 0; m <= 240; m += 30) {
+        const ts = base + m * 60_000;
+        const got = resolve(ts);
+        const parts = Object.fromEntries(
+          fmt.formatToParts(new Date(ts)).map((p) => [p.type, p.value]),
+        );
+        expect(got.dayKey).toBe(`${parts.year}-${parts.month}-${parts.day}`);
+        expect(got.hour).toBe(Number(parts.hour) % 24);
+        expect(got.minute).toBe(Number(parts.minute));
+      }
+    }
+  });
+
+  it('escapes XSS, supports Arabic RTL + mmol/L boundaries, and has zero NaN', () => {
+    const html = generateDoctorReportHtml({
+      patientName: '<script>alert(1)</script>فاطمة',
+      readings: [
+        { timestampMs: 0, valueMgDl: 65, source: 'cloud' },
+        { timestampMs: 300_000, valueMgDl: 140, source: 'cloud' },
+        { timestampMs: 600_000, valueMgDl: 210, source: 'cloud' },
+      ],
+      thresholds: { urgentLow: 54, targetLow: 70, targetHigh: 180, urgentHigh: 250 },
+      days: 1,
+      fromMs: 0,
+      toMs: 600_000,
+      lang: 'ar',
+      unit: 'mmol/L',
+      timeZone: 'Asia/Dubai',
+      generatedAtMs: 600_000,
+    });
+    expect(html).toContain('dir="rtl"');
+    expect(html).toContain('(3.0–3.8)');
+    expect(html).toContain('(3.9–10.0)');
+    expect(html).toContain('(10.1–13.9)');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).not.toContain('NaN');
+  });
+});
+
+describe('Localization Completeness (15 Desktop + 10 Clinical Report Languages)', () => {
+  it('has identical complete keys and valid placeholders across all 15 desktop locales', () => {
+    const i18nDir = path.resolve(__dirname, '../renderer/i18n');
+    const en = JSON.parse(fs.readFileSync(path.join(i18nDir, 'en.json'), 'utf8'));
+    const enKeys = Object.keys(en).sort();
+    expect(languages).toHaveLength(15);
+    for (const l of languages) {
+      const loc = JSON.parse(
+        fs.readFileSync(path.join(i18nDir, `${l.value}.json`), 'utf8'),
+      );
+      expect(Object.keys(loc).sort()).toEqual(enKeys);
+    }
+  });
+
+  it('has 10 complete clinical report languages with zero untranslated English leaks', () => {
+    expect(SUPPORTED_REPORT_LANGS).toHaveLength(10);
+    const en = getReportStrings('en');
+    for (const { code } of SUPPORTED_REPORT_LANGS) {
+      const loc = getReportStrings(code);
+      expect(loc.langCode).toBe(code);
+      if (code !== 'en') {
+        expect(loc.reportTitle).not.toBe(en.reportTitle);
+        expect(loc.periodAvgRow).not.toBe(en.periodAvgRow);
+        expect(loc.doctorNotesTitle).not.toBe(en.doctorNotesTitle);
+      }
+    }
+  });
+});

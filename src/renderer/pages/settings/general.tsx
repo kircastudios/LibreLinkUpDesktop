@@ -38,6 +38,7 @@ export default function SettingsGeneralPage() {
   const setAndRefreshLanguage = (l: string) => {
     i18n.changeLanguage(l)
     setLanguage(l)
+    sendRefreshPrimaryWindow()
   }
 
   const handleSetCountry = (value: string) => {

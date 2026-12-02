@@ -154,4 +154,12 @@ const useAlertStore = create<AlertSettingsStore>()(
   ),
 );
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'alert-settings-storage') {
+      useAlertStore.persist.rehydrate();
+    }
+  });
+}
+
 export { useAlertStore };
