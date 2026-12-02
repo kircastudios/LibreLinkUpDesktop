@@ -1,15 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import SettingsLayout from '@/layouts/settings-layout';
-import { useAlertStore } from '@/stores/alertStore';
+import { DEFAULT_THRESHOLDS, useAlertStore } from '@/stores/alertStore';
 import { useTranslation } from 'react-i18next';
 import {
   uploadCustomAlertSoundFile,
   sendRefreshPrimaryWindow,
-  sendRefreshAllWindows,
 } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+
+function toMmol(mgdl: number): string {
+  if (!Number.isFinite(mgdl) || mgdl <= 0) return '-';
+  return (mgdl / 18.0182).toFixed(1);
+}
 
 export default function SettingsAlertPage() {
   const { t } = useTranslation();
@@ -19,57 +24,89 @@ export default function SettingsAlertPage() {
     flashWindowEnabled,
     audioAlertEnabled,
     useCustomSound,
-    overrideThreshold,
-    customTargetHigh,
-    customTargetLow,
-
+    useCustomThresholds,
+    urgentLowThreshold,
+    lowThreshold,
+    highThreshold,
+    urgentHighThreshold,
     setBringToFrontEnabled,
     setFlashWindowEnabled,
     setAudioAlertEnabled,
     setUserCustomSoundEnabled,
-    setOverrideThreshold,
-    setCustomTargetLow,
-    setCustomTargetHigh,
+    setUseCustomThresholds,
+    setUrgentLowThreshold,
+    setLowThreshold,
+    setHighThreshold,
+    setUrgentHighThreshold,
   } = useAlertStore();
 
-  const handleBringToFrontChange = (checked: boolean) => {
-    setBringToFrontEnabled(checked);
-  };
+  const [uLowStr, setULowStr] = useState(
+    String(urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow),
+  );
+  const [lowStr, setLowStr] = useState(
+    String(lowThreshold ?? DEFAULT_THRESHOLDS.low),
+  );
+  const [highStr, setHighStr] = useState(
+    String(highThreshold ?? DEFAULT_THRESHOLDS.high),
+  );
+  const [uHighStr, setUHighStr] = useState(
+    String(urgentHighThreshold ?? DEFAULT_THRESHOLDS.urgentHigh),
+  );
 
-  const handleFlashWindowChange = (checked: boolean) => {
-    setFlashWindowEnabled(checked);
-  };
-
-  const handleAudioAlertChange = (checked: boolean) => {
-    setAudioAlertEnabled(checked);
-  };
-
-  const handleUserCustomSoundChange = (checked: boolean) => {
-    setUserCustomSoundEnabled(checked);
-  };
-
-  const handleOverrideChange = (checked: boolean) => {
-    setOverrideThreshold(checked);
-  };
-
-  const handleTargetLowChanged = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    setCustomTargetLow(Number(event.target.value));
-  };
-
-  const handleTargetHighChanged = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    setCustomTargetHigh(Number(event.target.value));
-  };
+  useEffect(() => {
+    setULowStr(String(urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow));
+    setLowStr(String(lowThreshold ?? DEFAULT_THRESHOLDS.low));
+    setHighStr(String(highThreshold ?? DEFAULT_THRESHOLDS.high));
+    setUHighStr(String(urgentHighThreshold ?? DEFAULT_THRESHOLDS.urgentHigh));
+  }, [
+    urgentLowThreshold,
+    lowThreshold,
+    highThreshold,
+    urgentHighThreshold,
+  ]);
 
   const handleApplyChanges = () => {
+    const uLow = Number(uLowStr);
+    const low = Number(lowStr);
+    const high = Number(highStr);
+    const uHigh = Number(uHighStr);
+
+    if (
+      !Number.isFinite(uLow) ||
+      !Number.isFinite(low) ||
+      !Number.isFinite(high) ||
+      !Number.isFinite(uHigh)
+    ) {
+      toast.error(t('ThresholdInvalidNumbers'));
+      return;
+    }
+
+    if (!(uLow < low && low < high && high < uHigh)) {
+      toast.error(t('ThresholdInvalidOrder'));
+      return;
+    }
+
+    setUrgentLowThreshold(Math.round(uLow));
+    setLowThreshold(Math.round(low));
+    setHighThreshold(Math.round(high));
+    setUrgentHighThreshold(Math.round(uHigh));
     sendRefreshPrimaryWindow();
-    // sendRefreshAllWindows();
+    toast.success(t('ThresholdsSavedToast'));
   };
 
-  // TODO:: use a button and trigger this function
+  const handleResetDefaults = () => {
+    setUrgentLowThreshold(DEFAULT_THRESHOLDS.urgentLow);
+    setLowThreshold(DEFAULT_THRESHOLDS.low);
+    setHighThreshold(DEFAULT_THRESHOLDS.high);
+    setUrgentHighThreshold(DEFAULT_THRESHOLDS.urgentHigh);
+    setULowStr(String(DEFAULT_THRESHOLDS.urgentLow));
+    setLowStr(String(DEFAULT_THRESHOLDS.low));
+    setHighStr(String(DEFAULT_THRESHOLDS.high));
+    setUHighStr(String(DEFAULT_THRESHOLDS.urgentHigh));
+    sendRefreshPrimaryWindow();
+    toast.success(t('ThresholdsResetToast'));
+  };
+
   const uploadCustomAlertSound = async () => {
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
@@ -84,6 +121,7 @@ export default function SettingsAlertPage() {
             const arrayBuffer = reader.result as ArrayBuffer;
             const uint8Array = new Uint8Array(arrayBuffer);
             await uploadCustomAlertSoundFile(Array.from(uint8Array));
+            toast.success(t('CustomSoundUploadedToast'));
           }
         };
 
@@ -99,14 +137,113 @@ export default function SettingsAlertPage() {
 
   return (
     <SettingsLayout>
-      <div className="space-y-6">
-        <div className="text-gray-400">{t('ALERT_DESCRIPTION')}</div>
+      <div className="space-y-6 pb-8">
+        <div className="rounded-lg border border-border p-4 space-y-4">
+          <div className="flex flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold">
+                {t('CustomAlertThresholdsTitle')}
+              </h3>
+              <p className="text-xs text-gray-400">
+                {t('CustomAlertThresholdsDesc')}
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={useCustomThresholds ?? false}
+              onChange={(checked) => {
+                setUseCustomThresholds(checked);
+                sendRefreshPrimaryWindow();
+              }}
+            />
+          </div>
+
+          {(useCustomThresholds ?? false) && (
+            <div className="space-y-3 pt-2 border-t border-border">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-foreground/60 text-xs mb-1">
+                    {t('UrgentLowLabel')}
+                  </p>
+                  <Input
+                    type="number"
+                    min={30}
+                    max={120}
+                    value={uLowStr}
+                    onChange={(e) => setULowStr(e.target.value)}
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    ≈ {toMmol(Number(uLowStr))} {t('mmol/L')}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-foreground/60 text-xs mb-1">
+                    {t('TargetLowLabel')}
+                  </p>
+                  <Input
+                    type="number"
+                    min={40}
+                    max={160}
+                    value={lowStr}
+                    onChange={(e) => setLowStr(e.target.value)}
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    ≈ {toMmol(Number(lowStr))} {t('mmol/L')}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-foreground/60 text-xs mb-1">
+                    {t('TargetHighLabel')}
+                  </p>
+                  <Input
+                    type="number"
+                    min={120}
+                    max={400}
+                    value={highStr}
+                    onChange={(e) => setHighStr(e.target.value)}
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    ≈ {toMmol(Number(highStr))} {t('mmol/L')} ({t('GreenUpToHint')})
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-foreground/60 text-xs mb-1">
+                    {t('UrgentHighLabel')}
+                  </p>
+                  <Input
+                    type="number"
+                    min={150}
+                    max={500}
+                    value={uHighStr}
+                    onChange={(e) => setUHighStr(e.target.value)}
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    ≈ {toMmol(Number(uHighStr))} {t('mmol/L')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 pt-1">
+                <Button onClick={handleApplyChanges}>
+                  {t('SaveAndApplyThresholds')}
+                </Button>
+                <Button variant="outline" onClick={handleResetDefaults}>
+                  {t('ResetDefaultThresholds')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="text-gray-400 text-sm">{t('ALERT_DESCRIPTION')}</div>
 
         <div className="flex flex-row justify-between gap-4">
           <p className="text-gray-400">{t('Bring Window to Front')}</p>
           <ToggleSwitch
             checked={bringToFrontEnabled}
-            onChange={handleBringToFrontChange}
+            onChange={(checked) => setBringToFrontEnabled(checked)}
           />
         </div>
 
@@ -114,7 +251,7 @@ export default function SettingsAlertPage() {
           <p className="text-gray-400">{t('Flash Window')}</p>
           <ToggleSwitch
             checked={flashWindowEnabled}
-            onChange={handleFlashWindowChange}
+            onChange={(checked) => setFlashWindowEnabled(checked)}
           />
         </div>
 
@@ -122,7 +259,7 @@ export default function SettingsAlertPage() {
           <p className="text-gray-400">{t('Play Sound')}</p>
           <ToggleSwitch
             checked={audioAlertEnabled}
-            onChange={handleAudioAlertChange}
+            onChange={(checked) => setAudioAlertEnabled(checked)}
           />
         </div>
 
@@ -131,7 +268,7 @@ export default function SettingsAlertPage() {
             <p className="text-gray-400">{t('Use Custom Sound')}</p>
             <ToggleSwitch
               checked={useCustomSound}
-              onChange={handleUserCustomSoundChange}
+              onChange={(checked) => setUserCustomSoundEnabled(checked)}
             />
           </div>
         )}
@@ -139,50 +276,10 @@ export default function SettingsAlertPage() {
         {audioAlertEnabled && useCustomSound && (
           <div className="flex flex-row justify-between gap-4">
             <Button onClick={uploadCustomAlertSound}>
-              {' '}
               {t('Upload Sound')}
             </Button>
           </div>
         )}
-
-        <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Custom Alert Level')}</p>
-          <ToggleSwitch
-            checked={overrideThreshold}
-            onChange={handleOverrideChange}
-          />
-        </div>
-
-        {overrideThreshold && (
-          <div className="flex flex-row justify-start gap-4">
-            <div>
-              <p className="text-foreground/30 text-xs mb-2">
-                {t('Min Value')} ({t('mg/dL')})
-              </p>
-              <Input
-                type="number"
-                placeholder={t('Enter Value')}
-                value={String(customTargetLow)}
-                onChange={handleTargetLowChanged}
-              />
-            </div>
-            <div>
-              <p className="text-foreground/30 text-xs mb-2">
-                {t('Max Value')} ({t('mg/dL')})
-              </p>
-              <Input
-                type="number"
-                placeholder={t('Enter Value')}
-                value={String(customTargetHigh)}
-                onChange={handleTargetHighChanged}
-              />
-            </div>
-          </div>
-        )}
-
-        <div>
-          <Button onClick={handleApplyChanges}>{t('Apply Changes')}</Button>
-        </div>
       </div>
     </SettingsLayout>
   );

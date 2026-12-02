@@ -117,13 +117,25 @@ export async function getGlucoseValueForTray(token: string, country: string, acc
   }
 }
 
-export function updateTrayNumber(number: number, targetLow?: number, targetHigh?: number) {
+export function updateTrayNumber(
+  number: number,
+  targetLow?: number,
+  targetHigh?: number,
+  trendArrow?: number,
+) {
   const trayVisible = localStorage.getItem('trayVisible') !== '0';
   if (!trayVisible) return;
 
   const { resultUnit } = useAuthStore.getState();
   if (window.electron?.ipcRenderer) {
-    window.electron.ipcRenderer.sendMessage('update-tray-number', number, resultUnit, targetLow, targetHigh);
+    window.electron.ipcRenderer.sendMessage(
+      'update-tray-number',
+      number,
+      resultUnit,
+      targetLow,
+      targetHigh,
+      trendArrow,
+    );
   }
 }
 
@@ -142,3 +154,31 @@ export const setTrayVisibility = async (visible: boolean) => {
     await window.electron.ipcRenderer.sendMessage('destroy-tray');
   }
 };
+
+export async function saveGlucoseReadings(readings: any[]) {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('save-glucose-readings', readings);
+  }
+  return { totalCount: 0, oldestMs: null, newestMs: null };
+}
+
+export async function loadGlucoseReadings() {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('load-glucose-readings');
+  }
+  return { readings: [], totalCount: 0, oldestMs: null, newestMs: null };
+}
+
+export async function generateDoctorPdf(
+  html: string,
+  defaultFileName: string,
+  dialogTitle?: string,
+  pdfFilterName?: string,
+) {
+  return await window.electron.ipcRenderer.invoke('generate-doctor-pdf', {
+    html,
+    defaultFileName,
+    dialogTitle,
+    pdfFilterName,
+  });
+}

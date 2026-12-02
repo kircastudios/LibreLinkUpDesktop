@@ -5,6 +5,7 @@ import DashboardPage from "@/pages/dashboard"
 import SettingsGeneralPage from "@/pages/settings/general"
 import SettingsAccountPage from "@/pages/settings/account"
 import SettingsAlertPage from "@/pages/settings/alert"
+import SettingsReportPage from "@/pages/settings/report"
 
 export default function routes(isloggedIn: boolean) {
   return createMemoryRouter([
@@ -14,6 +15,7 @@ export default function routes(isloggedIn: boolean) {
     { path: "/settings/general",  element: isloggedIn ? <SettingsGeneralPage /> : <LoginPage /> },
     { path: "/settings/account",  element: isloggedIn ? <SettingsAccountPage /> : <LoginPage /> },
     { path: "/settings/alert",  element: isloggedIn ? <SettingsAlertPage /> : <LoginPage /> },
+    { path: "/settings/report",  element: isloggedIn ? <SettingsReportPage /> : <LoginPage /> },
 
   ])
 }

@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
+// Standard international clinical consensus defaults (ATTD / ADA)
+// Users can enable custom thresholds in Settings -> Alert (e.g. 70-240 mg/dL)
+export const DEFAULT_THRESHOLDS = {
+  urgentLow: 55,
+  low: 70,
+  high: 180,
+  urgentHigh: 250,
+} as const;
+
 type AlertSettingsStore = {
   bringToFrontEnabled: boolean;
   flashWindowEnabled: boolean;
@@ -9,6 +18,11 @@ type AlertSettingsStore = {
   overrideThreshold: boolean;
   customTargetLow: number | null;
   customTargetHigh: number | null;
+  useCustomThresholds: boolean;
+  urgentLowThreshold: number;
+  lowThreshold: number;
+  highThreshold: number;
+  urgentHighThreshold: number;
   setBringToFrontEnabled: (value: boolean) => void;
   setFlashWindowEnabled: (value: boolean) => void;
   setAudioAlertEnabled: (value: boolean) => void;
@@ -16,12 +30,70 @@ type AlertSettingsStore = {
   setOverrideThreshold: (value: boolean) => void;
   setCustomTargetLow: (value: number | null) => void;
   setCustomTargetHigh: (value: number | null) => void;
+  setUseCustomThresholds: (value: boolean) => void;
+  setUrgentLowThreshold: (value: number) => void;
+  setLowThreshold: (value: number) => void;
+  setHighThreshold: (value: number) => void;
+  setUrgentHighThreshold: (value: number) => void;
 };
+
+export function getEffectiveThresholds(
+  store: Pick<
+    AlertSettingsStore,
+    | 'useCustomThresholds'
+    | 'urgentLowThreshold'
+    | 'lowThreshold'
+    | 'highThreshold'
+    | 'urgentHighThreshold'
+    | 'overrideThreshold'
+    | 'customTargetLow'
+    | 'customTargetHigh'
+  >,
+  sensorLow?: number | null,
+  sensorHigh?: number | null,
+) {
+  const urgentLow = Number.isFinite(store.urgentLowThreshold)
+    ? store.urgentLowThreshold
+    : DEFAULT_THRESHOLDS.urgentLow;
+  const urgentHigh = Number.isFinite(store.urgentHighThreshold)
+    ? store.urgentHighThreshold
+    : DEFAULT_THRESHOLDS.urgentHigh;
+
+  const useCustom = store.useCustomThresholds ?? false;
+  if (useCustom) {
+    const low = Number.isFinite(store.lowThreshold)
+      ? store.lowThreshold
+      : DEFAULT_THRESHOLDS.low;
+    const high = Number.isFinite(store.highThreshold)
+      ? store.highThreshold
+      : DEFAULT_THRESHOLDS.high;
+    return { useCustom: true, urgentLow, low, high, urgentHigh };
+  }
+
+  if (store.overrideThreshold && store.customTargetLow && store.customTargetHigh) {
+    return {
+      useCustom: false,
+      urgentLow,
+      low: store.customTargetLow,
+      high: store.customTargetHigh,
+      urgentHigh,
+    };
+  }
+
+  const effLow = sensorLow ?? DEFAULT_THRESHOLDS.low;
+  const effHigh = sensorHigh ?? DEFAULT_THRESHOLDS.high;
+  return {
+    useCustom: false,
+    urgentLow: Math.min(urgentLow, effLow),
+    low: effLow,
+    high: effHigh,
+    urgentHigh: Math.max(urgentHigh, effHigh),
+  };
+}
 
 const useAlertStore = create<AlertSettingsStore>()(
   persist(
     (set) => ({
-      // Initial state
       bringToFrontEnabled: true,
       flashWindowEnabled: true,
       audioAlertEnabled: true,
@@ -29,20 +101,57 @@ const useAlertStore = create<AlertSettingsStore>()(
       overrideThreshold: false,
       customTargetLow: null,
       customTargetHigh: null,
-      // Setters
-      setBringToFrontEnabled: (value: boolean) => set(() => ({ bringToFrontEnabled: value })),
-      setFlashWindowEnabled: (value: boolean) => set(() => ({ flashWindowEnabled: value })),
-      setAudioAlertEnabled: (value: boolean) => set(() => ({ audioAlertEnabled: value })),
-      setUserCustomSoundEnabled: (value: boolean) => set(() => ({ useCustomSound: value })),
-      setOverrideThreshold: (value: boolean) => set(() => ({ overrideThreshold: value })),
-      setCustomTargetLow: (value: number | null) => set(() => ({ customTargetLow: value })),
-      setCustomTargetHigh: (value: number | null) => set(() => ({ customTargetHigh: value })),
+      useCustomThresholds: false,
+      urgentLowThreshold: DEFAULT_THRESHOLDS.urgentLow,
+      lowThreshold: DEFAULT_THRESHOLDS.low,
+      highThreshold: DEFAULT_THRESHOLDS.high,
+      urgentHighThreshold: DEFAULT_THRESHOLDS.urgentHigh,
+      setBringToFrontEnabled: (value: boolean) =>
+        set(() => ({ bringToFrontEnabled: value })),
+      setFlashWindowEnabled: (value: boolean) =>
+        set(() => ({ flashWindowEnabled: value })),
+      setAudioAlertEnabled: (value: boolean) =>
+        set(() => ({ audioAlertEnabled: value })),
+      setUserCustomSoundEnabled: (value: boolean) =>
+        set(() => ({ useCustomSound: value })),
+      setOverrideThreshold: (value: boolean) =>
+        set(() => ({ overrideThreshold: value })),
+      setCustomTargetLow: (value: number | null) =>
+        set(() => ({ customTargetLow: value })),
+      setCustomTargetHigh: (value: number | null) =>
+        set(() => ({ customTargetHigh: value })),
+      setUseCustomThresholds: (value: boolean) =>
+        set(() => ({ useCustomThresholds: value })),
+      setUrgentLowThreshold: (value: number) =>
+        set(() => ({ urgentLowThreshold: value })),
+      setLowThreshold: (value: number) =>
+        set(() => ({ lowThreshold: value })),
+      setHighThreshold: (value: number) =>
+        set(() => ({ highThreshold: value })),
+      setUrgentHighThreshold: (value: number) =>
+        set(() => ({ urgentHighThreshold: value })),
     }),
     {
       name: 'alert-settings-storage',
       storage: createJSONStorage(() => localStorage),
-    }
-  )
+      merge: (persistedState, currentState) => {
+        const p = (persistedState as Partial<AlertSettingsStore>) || {};
+        return {
+          ...currentState,
+          ...p,
+          useCustomThresholds: p.useCustomThresholds ?? p.overrideThreshold ?? false,
+          urgentLowThreshold:
+            p.urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow,
+          lowThreshold:
+            p.lowThreshold ?? p.customTargetLow ?? DEFAULT_THRESHOLDS.low,
+          highThreshold:
+            p.highThreshold ?? p.customTargetHigh ?? DEFAULT_THRESHOLDS.high,
+          urgentHighThreshold:
+            p.urgentHighThreshold ?? DEFAULT_THRESHOLDS.urgentHigh,
+        };
+      },
+    },
+  ),
 );
 
 export { useAlertStore };

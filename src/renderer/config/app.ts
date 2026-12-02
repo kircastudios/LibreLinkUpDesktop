@@ -15,24 +15,26 @@ const countries: DropdownConfigType[] = [
   { value: 'ae', label: 'United Arab Emirates' },
   { value: 'fr', label: 'France' },
   { value: 'au', label: 'Australia' },
+  { value: 'la', label: 'Latin America' },
 ]
 
 const languages: DropdownConfigType[] = [
+  { value: 'ar', label: 'Arabic' },
   { value: 'bs', label: 'Bosnian' },
   { value: 'cs', label: 'Czech' },
   { value: 'de', label: 'German' },
   { value: 'el', label: 'Greek' },
   { value: 'en', label: 'English' },
+  { value: 'es', label: 'Spanish' },
   { value: 'fr', label: 'French' },
   { value: 'it', label: 'Italian' },
   { value: 'no', label: 'Norwegian' },
   { value: 'ru', label: 'Russian' },
   { value: 'si', label: 'Sinhala' },
-  { value: 'es', label: 'Spanish' },
   { value: 'sv', label: 'Swedish' },
-  { value: 'ta', label: 'Tamil' }
+  { value: 'ta', label: 'Tamil' },
+  { value: 'tr', label: 'Turkish' },
 ]
-
 
 const themes: DropdownConfigType[] = [
   {

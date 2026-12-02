@@ -50,7 +50,7 @@ export default function SettingsAccountPage() {
           <Input placeholder="Name" value={connection?.lastName} />
         </div>
         <div>
-          <Button onClick={clearSession} className="w-full">Logout</Button>
+          <Button onClick={clearSession} className="w-full">{t('Logout')}</Button>
         </div>
       </div>
     </SettingsLayout>

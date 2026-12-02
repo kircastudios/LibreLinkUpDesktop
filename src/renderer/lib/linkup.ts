@@ -1,137 +1,271 @@
-import axios from 'axios'
-import { hash256 } from './utils'
+import axios from 'axios';
+import { useAuthStore } from '@/stores/auth';
+import { hash256 } from './utils';
 
-const BASE_URL = 'https://api-COUNTRY_CODE.libreview.io/llu'
+const BASE_URL = 'https://api-COUNTRY_CODE.libreview.io/llu';
+
+export const VALID_REGIONS = new Set([
+  'ae',
+  'ap',
+  'au',
+  'ca',
+  'de',
+  'eu',
+  'eu2',
+  'fr',
+  'jp',
+  'la',
+  'us',
+  'global',
+]);
+
+const LLU_HEADERS = {
+  Accept: 'application/json',
+  product: 'llu.android',
+  version: '4.16.0',
+  Pragma: 'no-cache',
+  'Cache-Control': 'no-cache',
+};
 
 const getBaseUrl = (countryCode: string): string => {
-  if(countryCode === 'global') {
-    return BASE_URL.replace('-COUNTRY_CODE', '')
+  const clean = (countryCode || 'global').toLowerCase().trim();
+  if (!clean || clean === 'global') {
+    return BASE_URL.replace('-COUNTRY_CODE', '');
   }
-  return BASE_URL.replace('COUNTRY_CODE', countryCode)
+  return BASE_URL.replace('COUNTRY_CODE', clean);
+};
+
+export function extractRegionFromJwt(token?: string | null): string | null {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const json =
+      typeof atob === 'function'
+        ? atob(b64 + pad)
+        : Buffer.from(b64 + pad, 'base64').toString('utf8');
+    const payload = JSON.parse(json) as { region?: string };
+    const region = payload?.region?.toLowerCase();
+    if (region && VALID_REGIONS.has(region) && region !== 'global') {
+      return region;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function resolveEffectiveRegion(
+  country?: string | null,
+  token?: string | null,
+): string {
+  const clean = (country || '').toLowerCase().trim();
+  if (clean && VALID_REGIONS.has(clean)) {
+    return clean;
+  }
+  const fromJwt = extractRegionFromJwt(token);
+  if (fromJwt) {
+    return fromJwt;
+  }
+  return 'global';
+}
+
+export function resolveLoginRegion(options: {
+  responseRegion?: string | null;
+  token?: string | null;
+  activeRegion?: string | null;
+  userCountry?: string | null;
+}): string {
+  const candidates = [
+    options.responseRegion,
+    extractRegionFromJwt(options.token),
+    options.activeRegion,
+    options.userCountry,
+  ];
+  for (const cand of candidates) {
+    const clean = cand?.toLowerCase().trim();
+    if (clean && VALID_REGIONS.has(clean) && clean !== 'global') {
+      return clean;
+    }
+  }
+  return 'global';
 }
 
 type LoginAttemptRequest = {
-  country: string
-  username: string
-  password: string
-}
+  country: string;
+  username: string;
+  password: string;
+};
 
 type GetGeneralRequest = {
-  token: string
-  country: string
-  accountId: string
-}
+  token: string;
+  country: string;
+  accountId: string;
+};
 
-export async function getAuthToken(request: LoginAttemptRequest): Promise<{
-  token: string, accountId: string, accountCountry: string,
-} | { error: number } | null> {
+export type CGMGraphResult = {
+  connection: any;
+  graphData: any[];
+  patientName: string;
+};
+
+export async function getAuthToken(request: LoginAttemptRequest): Promise<
+  | {
+      token: string;
+      accountId: string;
+      accountCountry: string;
+    }
+  | { error: number }
+  | null
+> {
   try {
-    let baseUrl = getBaseUrl(request.country);
+    let activeRegion = (request.country || 'global').toLowerCase().trim();
+    if (!VALID_REGIONS.has(activeRegion)) {
+      activeRegion = 'global';
+    }
 
     let response = await axios({
       method: 'post',
-      baseURL: baseUrl,
+      baseURL: getBaseUrl(activeRegion),
       url: '/auth/login',
       data: {
         email: request.username,
         password: request.password,
       },
-      headers: {
-        product: 'llu.android',
-        version: '4.16.0',
-        Pragma: 'no-cache',
-        'Cache-Control': 'no-cache',
-        // 'Accept-Encoding': 'gzip',
-        // Connection: 'keep-alive',
-      },
+      headers: LLU_HEADERS,
     });
 
-    if (response.data?.status === 0 ) {
-      // Handle different response structures
-      let countryCode;
-      if (response.data.data.user?.country) {
-        // Original structure: {data: {user: {country: "fr"}}}
-        countryCode = response.data.data.user.country;
-        // if countryCode is ch, set it to eu
-        if (countryCode.toLowerCase() === 'ch') {
-          countryCode = 'eu';
-        }
-      } else if (response.data.data.region) {
-        // New structure: {data: {region: "fr"}}
-        countryCode = response.data.data.region;
-      } else {
-        // Fallback to original request country
-        countryCode = request.country;
-      }
+    if (response.data?.status !== 0) {
+      return {
+        error: response.data?.status || 999999,
+      };
+    }
 
-      baseUrl = getBaseUrl(countryCode);
+    const resData = response.data?.data;
+    const needsRedirect =
+      Boolean(resData?.redirect && resData?.region) ||
+      Boolean(!resData?.authTicket?.token && resData?.region);
 
+    if (needsRedirect) {
+      activeRegion = String(resData.region).toLowerCase().trim();
       response = await axios({
         method: 'post',
-        baseURL: baseUrl,
+        baseURL: getBaseUrl(activeRegion),
         url: '/auth/login',
         data: {
           email: request.username,
           password: request.password,
         },
-        headers: {
-          product: 'llu.android',
-          version: '4.16.0',
-          Pragma: 'no-cache',
-          'Cache-Control': 'no-cache',
-        // 'Accept-Encoding': 'gzip',
-        // Connection: 'keep-alive',
-        },
+        headers: LLU_HEADERS,
+      });
+
+      if (response.data?.status !== 0) {
+        return {
+          error: response.data?.status || 999999,
+        };
+      }
+    }
+
+    const token = response.data?.data?.authTicket?.token;
+    const accountId = response.data?.data?.user?.id;
+    const finalRegion = resolveLoginRegion({
+      responseRegion: response.data?.data?.region,
+      token,
+      activeRegion,
+      userCountry: response.data?.data?.user?.country,
+    });
+
+    return {
+      token,
+      accountId,
+      accountCountry: finalRegion,
+    };
+  } catch (error) {
+    console.log('Unable to get the token: ', error);
+    throw error;
+  }
+}
+
+async function fetchConnectionsWithRedirect(request: GetGeneralRequest): Promise<{
+  connections: any[];
+  baseURL: string;
+  headers: Record<string, string>;
+}> {
+  let region = resolveEffectiveRegion(request.country, request.token);
+  if (region !== (request.country || '').toLowerCase()) {
+    try {
+      useAuthStore.getState().setCountry(region);
+    } catch {
+      // ignore if store unavailable outside renderer
+    }
+  }
+
+  let baseURL = getBaseUrl(region);
+  const headers = {
+    ...LLU_HEADERS,
+    Authorization: `Bearer ${request.token}`,
+    'Account-Id': hash256(request.accountId),
+  };
+
+  let connResponse = await axios({
+    method: 'get',
+    baseURL,
+    headers,
+    url: '/connections',
+  });
+
+  const connData = connResponse.data?.data;
+  if (
+    connData &&
+    !Array.isArray(connData) &&
+    connData.redirect &&
+    connData.region
+  ) {
+    const redirectRegion = String(connData.region).toLowerCase().trim();
+    if (VALID_REGIONS.has(redirectRegion)) {
+      region = redirectRegion;
+      baseURL = getBaseUrl(region);
+      try {
+        useAuthStore.getState().setCountry(region);
+      } catch {
+        // ignore
+      }
+      connResponse = await axios({
+        method: 'get',
+        baseURL,
+        headers,
+        url: '/connections',
       });
     }
-    else{
+  }
+
+  const list = Array.isArray(connResponse.data?.data)
+    ? connResponse.data.data
+    : [];
+  return { connections: list, baseURL, headers };
+}
+
+export async function getCGMGraphData(
+  request: GetGeneralRequest,
+): Promise<CGMGraphResult | null | { error: string; message: string }> {
+  try {
+    const { connections, baseURL, headers } =
+      await fetchConnectionsWithRedirect(request);
+
+    if (connections.length === 0) {
       return {
-        error: response.data?.status || 999999
+        error: 'NO_CONNECTIONS',
+        message:
+          'No LibreLinkUp connections found. Please set up a connection in your Libre app.',
       };
     }
 
-    let finalCountryCode = response.data?.data?.user?.country?.toLowerCase();
-    finalCountryCode = finalCountryCode === 'ch' ? 'eu' : finalCountryCode;
-
-    return {
-      token: response.data?.data?.authTicket?.token,
-      accountId: response.data?.data?.user?.id,
-      accountCountry: finalCountryCode,
-    };
-  } catch (error) {
-    console.log("Unable to get the token: ", error);
-    throw error;
-  }
-
-  return null;
-}
-
-export async function getCGMData(request: GetGeneralRequest): Promise<string|null|{error: string, message: string}> {
-  try {
-    const baseURL = getBaseUrl(request.country)
-    const headers = {
-      product: 'llu.android',
-      version: '4.16.0',
-      Pragma: 'no-cache',
-      'Cache-Control': 'no-cache',
-      Authorization: `Bearer ${request.token}`,
-      'Account-Id': hash256(request.accountId),
-    }
-
-    const connResponse = await axios({
-      method: 'get',
-      baseURL,
-      headers,
-      url: '/connections',
-    })
-
-    const patientId = connResponse.data?.data[0]?.patientId
-
+    const firstConn = connections[0];
+    const patientId = firstConn?.patientId;
     if (!patientId) {
-      if (connResponse.data?.data?.length === 0) {
-        return { error: 'NO_CONNECTIONS', message: 'No LibreLinkUp connections found. Please set up a connection in your Libre app.' }
-      }
-      return null
+      return null;
     }
 
     const graphResponse = await axios({
@@ -139,39 +273,52 @@ export async function getCGMData(request: GetGeneralRequest): Promise<string|nul
       baseURL,
       headers,
       url: `/connections/${patientId}/graph`,
-    })
+    });
 
-    return graphResponse?.data?.data?.connection
-  } catch (error: any) {
-    console.log('Unable to getCGMData: ', error)
-  }
-
-  return null
-}
-
-export async function getConnection(request: GetGeneralRequest): Promise<string|null> {
-  try {
-    const baseURL = getBaseUrl(request.country)
-    const headers = {
-      product: 'llu.android',
-      version: '4.16.0',
-      Pragma: 'no-cache',
-      'Cache-Control': 'no-cache',
-      Authorization: `Bearer ${request.token}`,
-      'Account-Id': hash256(request.accountId),
+    const payload = graphResponse?.data?.data;
+    const connection = payload?.connection;
+    if (!connection) {
+      return null;
     }
 
-    const response = await axios({
-      method: 'get',
-      baseURL,
-      headers,
-      url: '/connections',
-    })
+    const patientName = [
+      connection?.firstName ?? firstConn?.firstName,
+      connection?.lastName ?? firstConn?.lastName,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
 
-    return response?.data?.data[0]
+    return {
+      connection,
+      graphData: Array.isArray(payload?.graphData) ? payload.graphData : [],
+      patientName,
+    };
   } catch (error: any) {
-    console.log('Unable to getConnection: ', error)
+    console.log('Unable to getCGMGraphData: ', error);
   }
 
-  return null
+  return null;
+}
+
+export async function getCGMData(
+  request: GetGeneralRequest,
+): Promise<any | null | { error: string; message: string }> {
+  const res = await getCGMGraphData(request);
+  if (!res) return null;
+  if ('error' in res) return res;
+  return res.connection;
+}
+
+export async function getConnection(
+  request: GetGeneralRequest,
+): Promise<any | null> {
+  try {
+    const { connections } = await fetchConnectionsWithRedirect(request);
+    return connections[0] ?? null;
+  } catch (error: any) {
+    console.log('Unable to getConnection: ', error);
+  }
+
+  return null;
 }

@@ -6,6 +6,7 @@ import {
   MixerVerticalIcon,
   PersonIcon,
   BellIcon,
+  FileTextIcon,
 } from '@radix-ui/react-icons';
 import { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -67,6 +68,11 @@ export default function SettingsLayout({ children }: Props) {
             label={t('Alert')}
             url="/settings/alert"
             icon={<BellIcon className="mr-3" />}
+          />
+          <SidebarButton
+            label={t('ReportAndCloud')}
+            url="/settings/report"
+            icon={<FileTextIcon className="mr-3" />}
           />
           <SidebarButton
             label={t('Account')}

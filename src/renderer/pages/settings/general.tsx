@@ -40,6 +40,11 @@ export default function SettingsGeneralPage() {
     setLanguage(l)
   }
 
+  const handleSetCountry = (value: string) => {
+    setCountry(value);
+    sendRefreshPrimaryWindow();
+  };
+
   const handleSetResultUnit = (value: string) => {
     setResultUnit(value);
     sendRefreshPrimaryWindow();
@@ -97,7 +102,7 @@ export default function SettingsGeneralPage() {
 
         <div className="flex flex-row justify-between gap-4">
           <p className="text-gray-400">{t('Country')}</p>
-          <Select onValueChange={setCountry} defaultValue={country ?? ''}>
+          <Select onValueChange={handleSetCountry} defaultValue={country ?? ''}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectCountry")} />
             </SelectTrigger>

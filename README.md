@@ -1,63 +1,112 @@
-![GitHub Workflow Status](https://img.shields.io/github/workflow/status/Crazy-Marvin/LibreLinkUpDesktop/ci)
-![License](https://img.shields.io/github/license/Crazy-Marvin/LibreLinkUpDesktop.svg)
-[![Figma Mockups](https://img.shields.io/badge/Figma-black?logo=figma)](https://www.figma.com/file/GpKMB4Qnp2FWi4A9gM19Gf/Untitled?type=design&node-id=0%3A1&mode=design&t=0qRXeUdC0lafjaKt-1)
-[![Last commit](https://img.shields.io/github/last-commit/Crazy-Marvin/LibreLinkUpDesktop.svg?style=flat)](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/commits)
-[![Releases](https://img.shields.io/github/downloads/Crazy-Marvin/LibreLinkUpDesktop/total.svg?style=flat)](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/releases)
-[![Latest tag](https://img.shields.io/github/tag/Crazy-Marvin/LibreLinkUpDesktop.svg?style=flat)](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/tags)
-[![Issues](https://img.shields.io/github/issues/Crazy-Marvin/LibreLinkUpDesktop.svg?style=flat)](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/issues)
-[![Pull requests](https://img.shields.io/github/issues-pr/Crazy-Marvin/LibreLinkUpDesktop.svg?style=flat)](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/pulls)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/ee372082360f422d933079be116bb554)](https://app.codacy.com/gh/Crazy-Marvin/LibreLinkUpDesktop/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
-[![Translation status](https://hosted.weblate.org/widget/librelinkupdesktop/librelinkupdesktop/svg-badge.svg)](https://hosted.weblate.org/engage/librelinkupdesktop/)
-[![Known Vulnerabilities](https://snyk.io/test/github/Crazy-Marvin/LibreLinkUpDesktop/badge.svg?targetFile=app%2Fbuild.gradle)](https://snyk.io/test/github/Crazy-Marvin/LibreLinkUpDesktop?targetFile=package.json)
-[![Electron](https://img.shields.io/badge/-Electron-blue?logo=electron&?labelColor=white&link=https%3A%2F%2Fwww.electronjs.org%2F)](https://www.electronjs.org/)
-[![Microsoft Store](https://img.shields.io/badge/-Microsoft-blue?logo=microsoft&?labelColor=white&link=https%3A%2F%2Fwww.electronjs.org%2F)](https://www.microsoft.com/store/apps/9N5RKKLQM5C9)
-[![Snap](https://snapcraft.io/librelinkupdesktop/badge.svg)](https://snapcraft.io/librelinkupdesktop)
-[![Flathub](https://img.shields.io/badge/-Flathub-blue?logo=flathub&?labelColor=white&link=https%3A%2F%2Fwww.electronjs.org%2F)](https://flathub.org/apps/rocks.poopjournal.librelinkupdesktop)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)
+[![Electron](https://img.shields.io/badge/-Electron-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![React](https://img.shields.io/badge/-React-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Cloudflare Workers](https://img.shields.io/badge/-Cloudflare%20Workers%2024%2F7-F38020?logo=cloudflare&logoColor=white)](./cloud-tracker/README.md)
 
-# LibreLinkUpDesktop
-This is a desktop application that fetches your blood sugar from [LibreLinkUp](https://librelinkup.com/).
+# LibreLinkUpDesktop (Enhanced Fork)
 
-It works like the official [LibreLinkUp smartphone app](https://play.google.com/store/apps/details?id=org.nativescript.LibreLinkUp) but on desktop clients like [Ubuntu](https://www.ubuntu.com/desktop/) or [Windows](https://www.windows.com/).
+An enhanced, worldwide-ready fork of [Crazy-Marvin/LibreLinkUpDesktop](https://github.com/Crazy-Marvin/LibreLinkUpDesktop) — an open-source desktop application for viewing FreeStyle Libre blood glucose readings via [LibreLinkUp](https://librelinkup.com/), extended with **global LibreView region auto-resolution**, **configurable 4-tier alert thresholds**, **clinical Doctor PDF Reports (AGP & Scale)**, **15-language localization**, and an optional **24/7 Cloudflare Workers + D1 live cloud recorder**.
 
-Under the hood, [Electron](https://www.electronjs.org/) is used with [TypeScript](https://www.typescriptlang.org/) and [Vue.js](https://vuejs.org/).   
-As there is no offical API from [Abbott](https://www.freestyle.abbott/) yet, we use [this awesome client](https://github.com/DiaKEM/libre-link-up-api-client) from DiaKEM.
+> **Upstream Credit:** Original application created by [Crazy Marvin & Contributors](https://github.com/Crazy-Marvin/LibreLinkUpDesktop) under the Apache-2.0 License.
 
-#### Features of LibreLinkUpDesktop:
-- Show blood glucose level on your desktop in a little window
-- No tracking
-- Dark Mode
-- Libre software
-- That's it. 🩸
+---
 
-### Instructions:
-  - As sharing person, open your [Libre smartphone app](https://play.google.com/store/apps/details?id=com.freestylelibre3.app.de), go to _Connected Apps_, click on _Manage_ next to LibreLinkUp, click on _Add connection_ and input the details for the account you wish to use with LibreLinkUpDesktop.
-  - Save those credentials inside your password manager. You may use them for yourself or you may share them with someone.
-  - Start LibreLinkUpDesktop and enter those credentials.
-  - That's it. ☺️
- 
-  Let me know about any issues by opening a new [issue on GitHub](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/issues) or commenting on an existing issue if there is one already.
+## What's New in This Fork
 
-  You may download the application from [GitHub Releases](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/releases), [Snapcraft](https://snapcraft.io/librelinkupdesktop/), [Flathub](https://flathub.org/apps/rocks.poopjournal.librelinkupdesktop) or [Microsoft Store](https://www.microsoft.com/store/apps/9N5RKKLQM5C9).
+### 1. Worldwide LibreView API Region Auto-Resolution (Fixes `NaN` / DNS Failures)
+- Supports all **12 Abbott LibreView regional clusters**: `global`, `ae`, `ap`, `au`, `ca`, `de`, `eu`, `eu2`, `fr`, `jp`, `la` (Latin America), and `us`.
+- Fixes the upstream bug where accounts registered in countries without a dedicated `api-<country>.libreview.io` subdomain (such as Turkey `TR`, Belgium `BE`, Netherlands `NL`, Poland `PL`, Spain `ES`, Italy `IT`, etc.) saved their ISO country code as the API server host and failed with `NaN mg/dL` / *"Unable to fetch glucose data"*.
+- Automatically resolves and persists the true server region from LibreView redirect responses and JWT `region` claims, and seamlessly follows `/connections` redirects.
+- Fixes the inverted trend arrow mapping in the System Tray tooltip so arrows (`↓ ↘ → ↗ ↑`) consistently match Abbott's API (`1` = Falling Quickly → `5` = Rising Quickly).
 
-# Screenshots
+### 2. Configurable 4-Tier Glucose Alert & Color Thresholds
+- Configure personalized ranges in **Settings → Alert** without being locked to the sensor's default `70–180 mg/dL`:
+  - **Urgent Low** (default `55 mg/dL`)
+  - **Low / Normal Min** (default `70 mg/dL`)
+  - **High / Normal Max** (default `180 mg/dL` — easily adjustable, e.g. `240 mg/dL` per physician guidance)
+  - **Urgent High** (default `250 mg/dL`)
+- Live `mmol/L` conversion preview, strict order validation, and instant sync to Dashboard colors, Audio/Visual alerts, and the System Tray.
 
-Login | Main Screen | Settings
------------- | ------------- | -------------
-![LibreLinkUpDesktop Login Screen](https://github.com/user-attachments/assets/95ee1407-acfa-40bf-bc11-9babc1e2243c) | ![LibreLinkUpDesktop Main Screen](https://github.com/user-attachments/assets/4cc57b56-a282-4341-87ec-436569056b92) | ![LibreLinkUpDesktop Settings Screen](https://github.com/user-attachments/assets/88dd4fec-7e78-4af0-ba1a-b13c56c1aef2)
+### 3. Clinical Doctor PDF Report (CGM Assessment & Scale Report)
+- Automatically archives incoming readings and 12-hour graph history locally (`userData/glucose-history.json`).
+- Generate crisp A4 vector PDF reports directly from the Dashboard report button or **Settings → Report & 24/7 Cloud**:
+  - **Unbiased Time-Weighted Statistics (Voronoi):** Mixed 1-min, 5-min, and 15-min intervals never skew averages or TIR.
+  - **5 Clinical KPI Cards:** Time-Weighted Mean Glucose (`mg/dL` & `mmol/L`), Estimated HbA1c (`GMI`, Bergenstal et al. 2018), Glycemic Variability (`%CV` with `≤36% Stable / Variable` badge & `SD`), Lowest & Highest Readings with timestamps, and Sensor Data Coverage `%`.
+  - **Time in Range (TIR) + Standard Clinical Reference:** 5-band patient target distribution (percentage + hours/min per day) alongside the standard `70–180 mg/dL` (`3.9–10.0 mmol/L`) clinical reference and hypoglycemia benchmarks (`<4%` below 70, `<1%` below 55).
+  - **Quick Clinical Pattern Summary:** Night (`00–06`) vs. Day (`06–24`) comparison, highest & lowest time-of-day windows, nocturnal/daytime hypoglycemia count, and hyperglycemia duration summary.
+  - **24-Hour Ambulatory Glucose Profile (AGP):** Vector SVG with target range shading, `180 mg/dL` clinical reference line, 10th–90th outer band, 25th–75th IQR band, 50th percentile median curve, and graceful single-day fallback.
+  - **Daily 24-Hour Mini Curves:** Clean 2-column grid of recent daily glucose curves highlighting out-of-range excursions.
+  - **Daily Time-of-Day Scale Table:** 7 daily slots (`Night`, `Morning/Fasting`, `Mid-AM`, `Lunch`, `Mid-PM`, `Evening`, `Bedtime`), daily average, min/max, `% in range`, plus a bold **`PERIOD AVERAGE`** summary row.
+  - **Out-of-Range & Critical Alert Events:** Grouped episodes with `Night/Day` label, duration, extreme value, and a printable **Clinician Notes** box.
+  - **Worldwide Ready:** Adapts automatically to your language, glucose unit (`mg/dL` or `mmol/L`), and local IANA timezone (DST-aware).
 
-# Contributing
+### 4. Optional 24/7 Cloud Recorder & Live Web Monitor (`cloud-tracker/`)
+- Because the LibreLinkUp API only retains the last 12 hours of graph data, the included [`cloud-tracker/`](./cloud-tracker) Cloudflare Workers + D1 project records readings **every 5 minutes 24/7** even while your PC is turned off (runs completely within Cloudflare's Free Tier).
+- **Live Real-Time Web Card:** Displays the current glucose reading, trend arrow, delta (`+/- mg/dL`), status pill, sensor delay warning, live browser tab title, and **60-second automatic refresh** via `/api/live` without reloading the page.
+- **Interactive Web Report:** Switch period (`7 / 14 / 30 / 90 days`), language (`en`, `tr`, `de`, `es`, `fr`, `it`, `ru`, `ar` RTL), unit (`mg/dL` / `mmol/L`), and custom thresholds, save defaults to D1, or print/save as A4 PDF from any phone or computer.
+- **Desktop Integration:** Connect your Worker URL and `REPORT_SECRET` in **Settings → Report & 24/7 Cloud** to merge 24/7 cloud history with your local desktop PDF reports.
+- See [`cloud-tracker/README.md`](./cloud-tracker/README.md) (English) or [`cloud-tracker/README_TR.md`](./cloud-tracker/README_TR.md) (Türkçe) for the 5-minute setup guide.
 
-The ```development``` or a feature branch is used while developing the code, and pushed into the master branch ```trunk``` afterwards for releases.
-PRs to the ```trunk``` need at least one approving review before getting merged.
+### 5. Full Worldwide Localization (15 Languages)
+- Added **Turkish (`tr`)** and enabled **Arabic (`ar`, with RTL report layout)** alongside all existing languages: Bosnian, Czech, English, French, German, Greek, Italian, Norwegian, Russian, Sinhala, Spanish, Swedish, and Tamil.
+- Every UI view, validation message, report section, and PDF save dialog uses i18n keys with clean English fallback.
 
-Help translate the app at [Hosted Weblate](https://hosted.weblate.org/engage/librelinkupdesktop/).
+---
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+## Security & Privacy Highlights
+- **No telemetry or third-party tracking:** Credentials go directly to Abbott's LibreView API (or your own self-hosted Cloudflare Worker).
+- **Hardened PDF Renderer:** Desktop PDF generation runs in an isolated offscreen `BrowserWindow` (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, `javascript: false`) with sanitized filenames and size bounds.
+- **HTTPS Enforcement:** Desktop cloud sync rejects non-HTTPS worker URLs (except `localhost` for development) before sending bearer credentials.
+- **Hardened Cloud Worker:** Fail-closed `REPORT_SECRET` enforcement (`503` if unset), SHA-256 constant-time secret comparison, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, strict HTML/JSON XSS escaping, and minimal unauthenticated `/api/health` (`{ ok: true }`) that never exposes health counts, timestamps, or errors.
 
-Please make sure to update tests as appropriate.
+---
 
-Check out the [contribution guidelines](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/blob/trunk/.github/CONTRIBUTING.md) for details please.
+## Setup & Usage
 
-# License
+### Getting LibreLinkUp Follower Credentials
+1. On the sensor wearer's smartphone, open the **FreeStyle Libre** app → **Connected Apps** → **LibreLinkUp** → **Manage** → **Add Connection**.
+2. Create or invite a **LibreLinkUp follower account** and accept the invitation inside the official **LibreLinkUp** mobile app.
+3. Launch **LibreLinkUpDesktop**, select **Global** (auto-detect) or your regional server, and log in with your **follower** email and password.
 
-[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+### Building Desktop From Source
+```bash
+npm install --legacy-peer-deps
+npm run build
+```
+
+To package installers via `electron-builder`:
+```bash
+npm run package
+```
+
+### Deploying the Optional 24/7 Cloud Tracker
+```bash
+cd cloud-tracker
+npm install
+npx wrangler login
+npx wrangler d1 create libre-tracker-db
+# Paste database_id into wrangler.toml, then:
+npx wrangler d1 execute libre-tracker-db --remote --file=schema.sql
+npx wrangler secret put LIBRE_EMAIL
+npx wrangler secret put LIBRE_PASSWORD
+npx wrangler secret put LIBRE_REGION
+npx wrangler secret put REPORT_SECRET
+npm run deploy
+```
+
+---
+
+## Screenshots
+
+| Login | Main Screen | Settings |
+| --- | --- | --- |
+| ![LibreLinkUpDesktop Login Screen](https://github.com/user-attachments/assets/95ee1407-acfa-40bf-bc11-9babc1e2243c) | ![LibreLinkUpDesktop Main Screen](https://github.com/user-attachments/assets/4cc57b56-a282-4341-87ec-436569056b92) | ![LibreLinkUpDesktop Settings Screen](https://github.com/user-attachments/assets/88dd4fec-7e78-4af0-ba1a-b13c56c1aef2) |
+
+---
+
+## Medical Disclaimer
+This software is an unofficial community tool for informational tracking and statistical visualization of LibreLinkUp data. It is **not** a medical device. Always verify readings with your official FreeStyle Libre app or blood glucose meter, and consult a qualified healthcare professional before making any diagnosis or therapy changes.
+
+## License
+[Apache License 2.0](./LICENSE)

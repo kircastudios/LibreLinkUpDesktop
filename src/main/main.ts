@@ -12,6 +12,7 @@ import { registerLogoutHandler, destroyLogoutHandler } from "./logoutHandler";
 import { registerRefreshHandler, destroyRefreshHandler } from "./refreshHandler";
 import { registerAlertHandler, destroyAlertHandler } from "./alertHandler";
 import { registerTrayHandler, destroyTrayHandler, setTrayMainWindow } from "./trayHandler";
+import { registerReportHandlers, destroyReportHandlers } from "./reportHandler";
 import { destroyTray } from './../renderer/lib/trayManager';
 
 // class AppUpdater {
@@ -198,6 +199,7 @@ app.on('window-all-closed', () => {
   destroyRefreshHandler();
   destroyAlertHandler();
   destroyTrayHandler();
+  destroyReportHandlers();
   destroyTray();
   // Respect the OSX convention of having the application in memory even
   // after all windows have been closed
@@ -244,5 +246,6 @@ registerLogoutHandler();
 registerRefreshHandler();
 registerAlertHandler();
 registerTrayHandler();
+registerReportHandlers();
 
 export const getMainWindow = () => mainWindow;

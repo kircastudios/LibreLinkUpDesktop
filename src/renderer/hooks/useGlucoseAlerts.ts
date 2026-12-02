@@ -1,54 +1,39 @@
 import { useCallback } from 'react';
 import { getAlertSoundFile, triggerWarningAlert } from '@/lib/utils';
 import { AudioManager } from '@/lib/AudioManager';
-import { useAlertStore } from '@/stores/alertStore';
+import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
 
 export const useGlucoseAlerts = () => {
+  const store = useAlertStore();
   const {
     bringToFrontEnabled,
     flashWindowEnabled,
     audioAlertEnabled,
     useCustomSound,
-    overrideThreshold,
-    customTargetHigh,
-    customTargetLow,
-  } = useAlertStore();
-  const dispatchAlert = useCallback(() => {
-    return async (
+  } = store;
+
+  const dispatchAlert = useCallback(
+    async (
       glucoseLevel: number,
-      targetLow: number,
-      targetHigh: number,
+      targetLow?: number,
+      targetHigh?: number,
     ) => {
       try {
-        // // NOTE:: used for testing purposes
-        // triggerWarningAlert({
-        //   visualAlertEnabled: visualAlertEnabled,
-        // });
+        if (glucoseLevel === undefined || glucoseLevel === null) return;
 
-        // // NOTE:: used for testing purposes
-        // if (audioAlertEnabled) {
-        //   const paths = await getAlertSoundFile();
-        //   let audioFilePath = paths.default;
-        //   if (useCustomSound && paths?.custom) {
-        //     audioFilePath = paths.custom;
-        //   }
+        const { urgentLow, low, high, urgentHigh } = getEffectiveThresholds(
+          store,
+          targetLow,
+          targetHigh,
+        );
 
-        //   if (audioFilePath) {
-        //     const audioManager = AudioManager.getInstance();
-        //     await audioManager.playAudio(audioFilePath);
-        //   }
-        // }
+        const isOutOfRange =
+          glucoseLevel < urgentLow ||
+          glucoseLevel < low ||
+          glucoseLevel > high ||
+          glucoseLevel > urgentHigh;
 
-        // glucose level checks and alerts
-        const lowThreshold =
-          overrideThreshold && customTargetLow ? customTargetLow : targetLow;
-        const highThreshold =
-          overrideThreshold && customTargetHigh ? customTargetHigh : targetHigh;
-
-        if (
-          glucoseLevel !== undefined &&
-          (glucoseLevel < lowThreshold || glucoseLevel > highThreshold)
-        ) {
+        if (isOutOfRange) {
           triggerWarningAlert({
             bringToFrontEnabled,
             flashWindowEnabled,
@@ -71,16 +56,22 @@ export const useGlucoseAlerts = () => {
       } catch (err) {
         console.error('Error in dispatchAlert:', err);
       }
-    };
-  }, [
-    bringToFrontEnabled,
-    flashWindowEnabled,
-    audioAlertEnabled,
-    useCustomSound,
-    overrideThreshold,
-    customTargetHigh,
-    customTargetLow,
-  ]);
+    },
+    [
+      bringToFrontEnabled,
+      flashWindowEnabled,
+      audioAlertEnabled,
+      useCustomSound,
+      store.useCustomThresholds,
+      store.urgentLowThreshold,
+      store.lowThreshold,
+      store.highThreshold,
+      store.urgentHighThreshold,
+      store.overrideThreshold,
+      store.customTargetLow,
+      store.customTargetHigh,
+    ],
+  );
 
-  return { dispatchAlert: dispatchAlert() };
+  return { dispatchAlert };
 };
