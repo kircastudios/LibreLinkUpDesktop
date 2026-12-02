@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Nelze se připojit k serveru. Zkontrolujte připojení k internetu.",
   "LoginErrorTimeout": "Časový limit požadavku vypršel. Zkuste to znovu.",
   "LoginErrorNetwork": "Chyba sítě. Zkontrolujte připojení k internetu.",
-  "LoginErrorUnexpected": "Došlo k neočekávané chybě. Zkuste to znovu."
+  "LoginErrorUnexpected": "Došlo k neočekávané chybě. Zkuste to znovu.",
+  "SessionExpired": "Platnost relace LibreLinkUp vypršela. Přihlaste se prosím znovu."
 }

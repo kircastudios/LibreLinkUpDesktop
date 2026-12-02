@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Impossible de se connecter au serveur. Vérifiez votre connexion Internet.",
   "LoginErrorTimeout": "Délai d’attente dépassé. Veuillez réessayer.",
   "LoginErrorNetwork": "Erreur réseau. Vérifiez votre connexion Internet.",
-  "LoginErrorUnexpected": "Une erreur inattendue est survenue. Veuillez réessayer."
+  "LoginErrorUnexpected": "Une erreur inattendue est survenue. Veuillez réessayer.",
+  "SessionExpired": "Votre session LibreLinkUp a expiré. Veuillez vous reconnecter."
 }

@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "No se puede conectar al servidor. Verifique su conexión a Internet.",
   "LoginErrorTimeout": "Tiempo de espera agotado. Inténtelo de nuevo.",
   "LoginErrorNetwork": "Error de red. Verifique su conexión a Internet.",
-  "LoginErrorUnexpected": "Ocurrió un error inesperado. Inténtelo de nuevo."
+  "LoginErrorUnexpected": "Ocurrió un error inesperado. Inténtelo de nuevo.",
+  "SessionExpired": "Su sesión de LibreLinkUp ha caducado. Vuelva a iniciar sesión."
 }

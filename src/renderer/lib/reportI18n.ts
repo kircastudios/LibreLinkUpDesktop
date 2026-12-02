@@ -1514,7 +1514,7 @@ const JA: ReportLocaleStrings = {
   sdHint: '標準偏差',
   lowestReading: '最低値',
   highestReading: '最高値',
-  sec1Title: '1. 目標範囲内時間 — TIR（時間加重',
+  sec1Title: '1. 目標範囲内時間 — TIR (時間加重',
   readingsWord: '件',
   daysWord: '日間',
   urgentLow: '重度低血糖',
@@ -1597,7 +1597,7 @@ const JA: ReportLocaleStrings = {
   colCategory: '分類',
   colExtremeVal: '極値',
   colCount: '測定数',
-  maxEpisodesNote: '最新の60件を表示しています（全件数:',
+  maxEpisodesNote: '最新の60件を表示しています (全件数:',
   doctorNotesTitle: '医師所見・治療メモ',
   methodologyLabel: '算出方法:',
   methodologyText:

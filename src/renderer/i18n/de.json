@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Verbindung zum Server fehlgeschlagen. Bitte prüfen Sie Ihre Internetverbindung.",
   "LoginErrorTimeout": "Zeitüberschreitung der Anfrage. Bitte versuchen Sie es erneut.",
   "LoginErrorNetwork": "Netzwerkfehler. Bitte prüfen Sie Ihre Internetverbindung.",
-  "LoginErrorUnexpected": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+  "LoginErrorUnexpected": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.",
+  "SessionExpired": "Ihre LibreLinkUp-Sitzung ist abgelaufen. Bitte melden Sie sich erneut an."
 }

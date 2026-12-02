@@ -296,6 +296,12 @@ export async function getCGMGraphData(
     };
   } catch (error: any) {
     console.log('Unable to getCGMGraphData: ', error);
+    if (error?.response?.status === 401) {
+      return {
+        error: 'UNAUTHORIZED',
+        message: 'Session expired. Please log in again.',
+      };
+    }
   }
 
   return null;

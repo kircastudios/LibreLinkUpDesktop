@@ -1284,7 +1284,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             <span id="liveArrow" class="live-arrow" style="background:${liveStatus ? liveStatus.pillBg : '#64748b'};">${liveTrend ? liveTrend.symbol : '→'}</span>
             <div>
               <div id="liveTrendLabel" class="live-trend-label">${liveTrend ? escapeHtml(liveTrend.label) : escapeHtml(s.liveWaiting)}</div>
-              <div id="liveDelta" class="live-delta">${escapeHtml(liveDeltaText)}</div>
+              <div id="liveDelta" class="live-delta"><bdi>${escapeHtml(liveDeltaText)}</bdi></div>
             </div>
           </div>
         </div>
@@ -1617,6 +1617,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
 <style>
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
   body {
     margin: 0;
     padding: 0;
@@ -1628,7 +1629,9 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .container { max-width: 840px; margin: 0 auto; padding: 14px 16px; }
+  .container { width: 100%; max-width: 840px; margin: 0 auto; padding: 14px 16px; }
+  svg { max-width: 100%; height: auto; }
+  .section, .card, .tir-item, .pattern-box, .daily-card { min-width: 0; }
 
   .live-hero {
     display: flex;
@@ -1805,6 +1808,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .daily-card-head strong { color: #0f172a; font-size: 10.2px; }
   .daily-card-head span { color: #475569; }
 
+  .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; }
   thead { display: table-header-group; }
   tfoot { display: table-row-group; }
@@ -1832,9 +1836,28 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
 
   .empty-note { padding: 18px; border: 1px dashed #94a3b8; border-radius: 6px; text-align: center; color: #475569; background: #f8fafc; }
   .footer-note { margin-top: 8px; font-size: 8.6px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; line-height: 1.38; page-break-inside: avoid; }
+  @media screen and (max-width: 680px) {
+    .container { padding: 10px 10px 18px; max-width: 100%; overflow-x: hidden; }
+    .live-hero { padding: 12px; gap: 10px; }
+    .live-value { font-size: 36px; }
+    .live-right { align-items: flex-start; text-align: start; width: 100%; }
+    .live-controls { justify-content: flex-start; }
+    .header { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .header .right { text-align: start; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tir-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pattern-grid { grid-template-columns: 1fr; }
+    .daily-grid { grid-template-columns: 1fr; }
+    .std-ref-box { flex-direction: column; gap: 4px; }
+    .toolbar-actions { gap: 6px; }
+    .toolbar-actions label { display: inline-flex; align-items: center; gap: 4px; }
+    .table-wrap table { min-width: 560px; }
+  }
   @media print {
+    html, body { overflow: visible; }
     .no-print { display: none !important; }
     .container { padding: 0; max-width: 100%; }
+    .table-wrap { overflow: visible; }
     .page-break-allow { page-break-inside: auto; }
     .page-break-before { page-break-before: always; }
     tr { page-break-inside: avoid; }
@@ -1851,10 +1874,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <h1>${escapeHtml(s.reportTitle)}</h1>
       <div class="sub">
         <strong>${escapeHtml(s.patientLabel)}:</strong> ${escapeHtml(displayPatient)}
-        &nbsp;|&nbsp;
-        <strong>${escapeHtml(s.periodLabel)}:</strong> ${escapeHtml(formatZonedDate(fromMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedDate(toMs, timeZone, s.bcp47))} (${days} ${escapeHtml(s.daysUnit)})
-        &nbsp;|&nbsp;
-        <strong>${escapeHtml(s.targetLabel)}:</strong> ${escapeHtml(targetRangeFormatted)}
+        | <strong>${escapeHtml(s.periodLabel)}:</strong> ${escapeHtml(formatZonedDate(fromMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedDate(toMs, timeZone, s.bcp47))} (${days} ${escapeHtml(s.daysUnit)})
+        | <strong>${escapeHtml(s.targetLabel)}:</strong> ${escapeHtml(targetRangeFormatted)}
       </div>
       ${
         live && liveTrend
@@ -2026,6 +2047,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
 
   <div class="section page-break-allow">
     <h2 class="section-title">${escapeHtml(s.sec5Title)} (${unit})</h2>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -2071,6 +2093,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         </tr>
       </tbody>
     </table>
+    </div>
   </div>
 
   <div class="section page-break-allow">
@@ -2078,7 +2101,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     ${
       episodes.length === 0
         ? `<div style="color:#15803d;font-weight:600;padding:6px 0;">${escapeHtml(s.noOutOfRangeMsg)}</div>`
-        : `<table>
+        : `<div class="table-wrap"><table>
             <thead>
               <tr>
                 <th>${escapeHtml(s.colDate)}</th>
@@ -2110,7 +2133,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
                 })
                 .join('')}
             </tbody>
-          </table>
+          </table></div>
           ${episodes.length > 60 ? `<div style="font-size:9.5px;color:#64748b;margin-top:4px;">${escapeHtml(s.maxEpisodesNote)} ${episodes.length})</div>` : ''}`
     }
   </div>

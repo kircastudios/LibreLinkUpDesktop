@@ -39,7 +39,7 @@ import { toast } from 'sonner';
 function localDateInputToRange(fromStr: string, toStr: string) {
   const fromParts = fromStr.split('-').map(Number);
   const toParts = toStr.split('-').map(Number);
-  const fromMs = new Date(
+  let fromMs = new Date(
     fromParts[0],
     (fromParts[1] || 1) - 1,
     fromParts[2] || 1,
@@ -48,7 +48,7 @@ function localDateInputToRange(fromStr: string, toStr: string) {
     0,
     0,
   ).getTime();
-  const toMs = new Date(
+  let toMs = new Date(
     toParts[0],
     (toParts[1] || 1) - 1,
     toParts[2] || 1,
@@ -57,6 +57,12 @@ function localDateInputToRange(fromStr: string, toStr: string) {
     59,
     999,
   ).getTime();
+  if (fromMs > toMs) {
+    const tmpStart = new Date(toParts[0], (toParts[1] || 1) - 1, toParts[2] || 1, 0, 0, 0, 0).getTime();
+    const tmpEnd = new Date(fromParts[0], (fromParts[1] || 1) - 1, fromParts[2] || 1, 23, 59, 59, 999).getTime();
+    fromMs = tmpStart;
+    toMs = tmpEnd;
+  }
   const days = Math.max(1, Math.round((toMs - fromMs) / 86400_000));
   return { fromMs, toMs, days };
 }

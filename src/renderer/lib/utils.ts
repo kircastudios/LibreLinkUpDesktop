@@ -73,6 +73,7 @@ export async function uploadCustomAlertSoundFile(fileData: Array<number>) {
 }
 
 export function getUserValue(value: number): number {
+  if (!Number.isFinite(value)) return 0;
   const { resultUnit } = useAuthStore.getState()
 
   if (resultUnit === 'mg/dL') {

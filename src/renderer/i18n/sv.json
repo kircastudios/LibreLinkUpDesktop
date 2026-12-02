@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Kunde inte ansluta till servern. Kontrollera din internetanslutning.",
   "LoginErrorTimeout": "Tidsgränsen för begäran överskreds. Försök igen.",
   "LoginErrorNetwork": "Nätverksfel. Kontrollera din internetanslutning.",
-  "LoginErrorUnexpected": "Ett oväntat fel inträffade. Försök igen."
+  "LoginErrorUnexpected": "Ett oväntat fel inträffade. Försök igen.",
+  "SessionExpired": "Din LibreLinkUp-session har löpt ut. Logga in igen."
 }

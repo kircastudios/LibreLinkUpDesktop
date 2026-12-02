@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Impossibile connettersi al server. Controlla la connessione Internet.",
   "LoginErrorTimeout": "Richiesta scaduta. Riprova.",
   "LoginErrorNetwork": "Errore di rete. Controlla la connessione Internet.",
-  "LoginErrorUnexpected": "Si è verificato un errore imprevisto. Riprova."
+  "LoginErrorUnexpected": "Si è verificato un errore imprevisto. Riprova.",
+  "SessionExpired": "La sessione LibreLinkUp è scaduta. Effettua nuovamente l’accesso."
 }

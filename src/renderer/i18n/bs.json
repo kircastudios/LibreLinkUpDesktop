@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Nije moguće povezati se sa serverom. Provjerite internet vezu.",
   "LoginErrorTimeout": "Zahtjev je istekao. Pokušajte ponovo.",
   "LoginErrorNetwork": "Mrežna greška. Provjerite internet vezu.",
-  "LoginErrorUnexpected": "Došlo je do neočekivane greške. Pokušajte ponovo."
+  "LoginErrorUnexpected": "Došlo je do neočekivane greške. Pokušajte ponovo.",
+  "SessionExpired": "Vaša LibreLinkUp sesija je istekla. Molimo prijavite se ponovo."
 }

@@ -23,9 +23,11 @@ import {
   saveGlucoseReadings,
 } from '@/lib/utils';
 import { useGlucoseAlerts } from '@/hooks/useGlucoseAlerts';
+import { useClearSession } from '@/hooks/session';
 
 export default function DashboardPage() {
   const { t } = useTranslation();
+  const { clearSession } = useClearSession();
   const token = useAuthStore((state) => state.token);
   const country = useAuthStore((state) => state.country);
   const accountId = useAuthStore((state) => state.accountId);
@@ -74,6 +76,11 @@ export default function DashboardPage() {
       }
 
       if (res && typeof res === 'object' && 'error' in res) {
+        if (res.error === 'UNAUTHORIZED') {
+          toast.error(t('SessionExpired'));
+          clearSession();
+          return;
+        }
         setTimeout(() => {
           if (res.error === 'NO_CONNECTIONS') {
             toast.error(t('NoConnectionsFound'));

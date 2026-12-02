@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Unable to connect to the server. Please check your internet connection.",
   "LoginErrorTimeout": "Request timed out. Please try again.",
   "LoginErrorNetwork": "Network error. Please check your internet connection.",
-  "LoginErrorUnexpected": "An unexpected error occurred. Please try again."
+  "LoginErrorUnexpected": "An unexpected error occurred. Please try again.",
+  "SessionExpired": "Your LibreLinkUp session has expired. Please log in again."
 }

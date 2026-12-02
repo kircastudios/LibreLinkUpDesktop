@@ -505,18 +505,23 @@ export default {
 
     if (url.pathname === '/api/readings' && request.method === 'GET') {
       const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
-      const fromMs = clampInt(
+      let fromMs = clampInt(
         url.searchParams.get('from'),
         Date.now() - days * 86400_000,
         0,
         Date.now() + 86400_000,
       );
-      const toMs = clampInt(
+      let toMs = clampInt(
         url.searchParams.get('to'),
         Date.now(),
         0,
         Date.now() + 86400_000,
       );
+      if (fromMs > toMs) {
+        const tmp = fromMs;
+        fromMs = toMs;
+        toMs = tmp;
+      }
 
       const rows = await env.DB.prepare(
         'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC',

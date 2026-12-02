@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Kan ikke koble til serveren. Sjekk internettforbindelsen.",
   "LoginErrorTimeout": "Forespørselen tidsavbrutt. Prøv igjen.",
   "LoginErrorNetwork": "Nettverksfeil. Sjekk internettforbindelsen.",
-  "LoginErrorUnexpected": "En uventet feil oppstod. Prøv igjen."
+  "LoginErrorUnexpected": "En uventet feil oppstod. Prøv igjen.",
+  "SessionExpired": "LibreLinkUp-økten din har utløpt. Vennligst logg inn på nytt."
 }

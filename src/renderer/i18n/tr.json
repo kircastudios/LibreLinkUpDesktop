@@ -145,5 +145,6 @@
   "LoginErrorNoConnection": "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin.",
   "LoginErrorTimeout": "İstek zaman aşımına uğradı. Lütfen tekrar deneyin.",
   "LoginErrorNetwork": "Ağ hatası. Lütfen internet bağlantınızı kontrol edin.",
-  "LoginErrorUnexpected": "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin."
+  "LoginErrorUnexpected": "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
+  "SessionExpired": "LibreLinkUp oturumunuzun süresi doldu. Lütfen tekrar giriş yapın."
 }
