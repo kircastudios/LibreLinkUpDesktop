@@ -30,10 +30,23 @@ export const registerWindowHandlers = () => {
       ? Math.max(300, Math.min(1800, Math.round(Number(rawHeight))))
       : 768;
 
-    // Check if the window for this URL already exists
-    const existing = windowCache.get(rawUrl);
+    const buildTargetUrl = (route: string) => {
+      const targetUrl = new URL(resolveHtmlPath('index.html'));
+      targetUrl.searchParams.set('route', route);
+      return targetUrl.toString();
+    };
+
+    // All /settings/* routes share a single Settings window (sidebar switches tabs),
+    // so opening Report while General is open focuses the same window instead of duplicating it.
+    const cacheKey = rawUrl.startsWith('/settings/') ? 'settings' : rawUrl;
+
+    const existing = windowCache.get(cacheKey);
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore();
+      const currentRoute = new URL(existing.webContents.getURL() || 'about:blank').searchParams.get('route');
+      if (currentRoute !== rawUrl) {
+        existing.loadURL(buildTargetUrl(rawUrl));
+      }
       existing.show();
       existing.focus();
       return;
@@ -57,13 +70,13 @@ export const registerWindowHandlers = () => {
       return { action: 'deny' };
     });
 
-    const targetUrl = new URL(resolveHtmlPath('index.html'));
-    targetUrl.searchParams.set('route', rawUrl);
-    newWindow.loadURL(targetUrl.toString());
-    windowCache.set(rawUrl, newWindow);
+    newWindow.loadURL(buildTargetUrl(rawUrl));
+    windowCache.set(cacheKey, newWindow);
 
     newWindow.on('closed', () => {
-      windowCache.delete(rawUrl);
+      if (windowCache.get(cacheKey) === newWindow) {
+        windowCache.delete(cacheKey);
+      }
     });
   });
 
