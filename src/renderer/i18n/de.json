@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Einstellungen",
   "UnableToFetchData": "Glukosedaten konnten nicht abgerufen werden. Bitte erneut versuchen.",
   "NoConnectionsFound": "Keine LibreLinkUp-Verbindungen gefunden. Bitte richten Sie eine Verbindung in Ihrer Libre-App ein.",
-  "FailedToLoadData": "Glukosedaten konnten nicht geladen werden. Bitte Internetverbindung prüfen."
+  "FailedToLoadData": "Glukosedaten konnten nicht geladen werden. Bitte Internetverbindung prüfen.",
+  "LoginErrorPrivacy": "Zustimmung zu den Datenschutzrichtlinien erforderlich. Bitte öffnen Sie die offizielle LibreLinkUp-App und akzeptieren Sie die Bedingungen.",
+  "LoginErrorInvalidCredentials": "Ungültige Anmeldedaten. Bitte überprüfen Sie E-Mail und Passwort.",
+  "LoginErrorAuthFailed": "Authentifizierung fehlgeschlagen.",
+  "LoginErrorUnknown": "Ein unbekannter Fehler ist aufgetreten.",
+  "LoginErrorServer": "Serverfehler ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Verbindung zum Server fehlgeschlagen. Bitte prüfen Sie Ihre Internetverbindung.",
+  "LoginErrorTimeout": "Zeitüberschreitung der Anfrage. Bitte versuchen Sie es erneut.",
+  "LoginErrorNetwork": "Netzwerkfehler. Bitte prüfen Sie Ihre Internetverbindung.",
+  "LoginErrorUnexpected": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
 }

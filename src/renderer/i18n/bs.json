@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "Potrebno je prihvatiti politiku privatnosti. Otvorite službenu LibreLinkUp aplikaciju i prihvatite uslove.",
+  "LoginErrorInvalidCredentials": "Neispravni podaci za prijavu. Provjerite e-mail i lozinku.",
+  "LoginErrorAuthFailed": "Autentifikacija nije uspjela.",
+  "LoginErrorUnknown": "Došlo je do nepoznate greške.",
+  "LoginErrorServer": "Greška servera ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Nije moguće povezati se sa serverom. Provjerite internet vezu.",
+  "LoginErrorTimeout": "Zahtjev je istekao. Pokušajte ponovo.",
+  "LoginErrorNetwork": "Mrežna greška. Provjerite internet vezu.",
+  "LoginErrorUnexpected": "Došlo je do neočekivane greške. Pokušajte ponovo."
 }

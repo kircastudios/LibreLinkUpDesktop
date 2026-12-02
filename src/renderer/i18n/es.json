@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Configuración",
   "UnableToFetchData": "No se pudieron obtener los datos de glucosa. Inténtelo de nuevo.",
   "NoConnectionsFound": "No se encontraron conexiones de LibreLinkUp. Configure una conexión en su app Libre.",
-  "FailedToLoadData": "Error al cargar los datos de glucosa. Compruebe su conexión a internet."
+  "FailedToLoadData": "Error al cargar los datos de glucosa. Compruebe su conexión a internet.",
+  "LoginErrorPrivacy": "Se requiere aceptar la política de privacidad. Abra la app oficial de LibreLinkUp y acepte los términos.",
+  "LoginErrorInvalidCredentials": "Credenciales no válidas. Verifique su correo y contraseña.",
+  "LoginErrorAuthFailed": "Error de autenticación.",
+  "LoginErrorUnknown": "Ocurrió un error desconocido.",
+  "LoginErrorServer": "Error del servidor ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "No se puede conectar al servidor. Verifique su conexión a Internet.",
+  "LoginErrorTimeout": "Tiempo de espera agotado. Inténtelo de nuevo.",
+  "LoginErrorNetwork": "Error de red. Verifique su conexión a Internet.",
+  "LoginErrorUnexpected": "Ocurrió un error inesperado. Inténtelo de nuevo."
 }

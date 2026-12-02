@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "Privacy policy / terms acceptance required. Please open the official LibreLinkUp mobile app and accept the updated terms.",
+  "LoginErrorInvalidCredentials": "Invalid credentials. Please check your email and password.",
+  "LoginErrorAuthFailed": "Authentication failed.",
+  "LoginErrorUnknown": "An unknown error occurred.",
+  "LoginErrorServer": "Server error ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Unable to connect to the server. Please check your internet connection.",
+  "LoginErrorTimeout": "Request timed out. Please try again.",
+  "LoginErrorNetwork": "Network error. Please check your internet connection.",
+  "LoginErrorUnexpected": "An unexpected error occurred. Please try again."
 }

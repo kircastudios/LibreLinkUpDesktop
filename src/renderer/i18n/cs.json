@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "Je vyžadováno přijetí zásad ochrany soukromí. Otevřete oficiální aplikaci LibreLinkUp a potvrďte podmínky.",
+  "LoginErrorInvalidCredentials": "Neplatné přihlašovací údaje. Zkontrolujte e-mail a heslo.",
+  "LoginErrorAuthFailed": "Ověření se nezdařilo.",
+  "LoginErrorUnknown": "Došlo k neznámé chybě.",
+  "LoginErrorServer": "Chyba serveru ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Nelze se připojit k serveru. Zkontrolujte připojení k internetu.",
+  "LoginErrorTimeout": "Časový limit požadavku vypršel. Zkuste to znovu.",
+  "LoginErrorNetwork": "Chyba sítě. Zkontrolujte připojení k internetu.",
+  "LoginErrorUnexpected": "Došlo k neočekávané chybě. Zkuste to znovu."
 }

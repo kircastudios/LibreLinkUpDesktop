@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth';
 import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
 import { useReportStore } from '@/stores/reportStore';
 import { getCGMGraphData } from '@/lib/linkup';
-import { extractReadingsFromGraphResponse } from '@/lib/history';
+import { extractMgDl, extractReadingsFromGraphResponse } from '@/lib/history';
 import { TrendArrow } from '@/components/ui/trend-arrow';
 import { FileTextIcon, GearIcon } from '@radix-ui/react-icons';
 import { LoadingScreen } from '@/components/ui/loading';
@@ -39,19 +39,17 @@ export default function DashboardPage() {
     graphData?.targetHigh,
   );
 
+  const currentMgDl = extractMgDl(graphData?.glucoseMeasurement);
+
   const updateTrayManually = () => {
-    if (
-      graphData?.glucoseMeasurement?.ValueInMgPerDl !== undefined &&
-      graphData?.glucoseMeasurement?.ValueInMgPerDl !== null
-    ) {
-      const glucoseValue = getUserValue(
-        graphData.glucoseMeasurement.ValueInMgPerDl,
-      );
+    if (currentMgDl !== null) {
+      const glucoseValue = getUserValue(currentMgDl);
       updateTrayNumber(
         glucoseValue,
         effective.low,
         effective.high,
-        graphData.glucoseMeasurement.TrendArrow,
+        graphData.glucoseMeasurement?.TrendArrow,
+        effective.urgentHigh,
       );
     } else {
       console.log('No glucose data available for tray update');
@@ -147,7 +145,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     updateTrayManually();
-  }, [graphData, effective.low, effective.high]);
+  }, [graphData, effective.low, effective.high, effective.urgentHigh]);
 
   useEffect(() => {
     const initializeTray = () => {
@@ -194,12 +192,9 @@ export default function DashboardPage() {
   const { dispatchAlert } = useGlucoseAlerts();
 
   useEffect(() => {
-    if (
-      graphData?.glucoseMeasurement?.ValueInMgPerDl !== undefined &&
-      graphData?.glucoseMeasurement?.ValueInMgPerDl !== null
-    ) {
+    if (currentMgDl !== null) {
       dispatchAlert(
-        graphData.glucoseMeasurement.ValueInMgPerDl,
+        currentMgDl,
         graphData?.targetLow,
         graphData?.targetHigh,
       );
@@ -210,17 +205,22 @@ export default function DashboardPage() {
     return <LoadingScreen />;
   }
 
+  const activeBgClass =
+    currentMgDl === null
+      ? 'bg-slate-600'
+      : getColor(
+          currentMgDl,
+          effective.low,
+          effective.high,
+          effective.urgentHigh,
+        );
+
   return (
     <BaseLayout
       className={`${
         currentWindowMode === 'overlayTransparent'
           ? 'transparent'
-          : getColor(
-              graphData?.glucoseMeasurement?.ValueInMgPerDl ?? 1,
-              effective.low,
-              effective.high,
-              effective.urgentHigh,
-            )
+          : activeBgClass
       } flex justify-center items-center draggable`}
     >
       {currentWindowMode === 'windowed' ? (
@@ -288,23 +288,20 @@ export default function DashboardPage() {
             currentWindowMode === 'overlayTransparent' ? 'overlay-shadow' : ''
           } text-white font-semibold xs:text-3xl text-xl`}
         >
-          {`${getUserValue(graphData?.glucoseMeasurement?.ValueInMgPerDl)} ${getUserUnit()}`}
+          {currentMgDl !== null
+            ? `${getUserValue(currentMgDl)} ${getUserUnit()}`
+            : `-- ${getUserUnit()}`}
         </p>
         <div
           className={`flex justify-center items-center xs:h-12 xs:w-12 h-6 w-6 rounded-full ${
             currentWindowMode === 'overlayTransparent'
-              ? getColor(
-                  graphData?.glucoseMeasurement?.ValueInMgPerDl ?? 1,
-                  effective.low,
-                  effective.high,
-                  effective.urgentHigh,
-                )
+              ? activeBgClass
               : 'bg-white/25'
           }`}
         >
           <TrendArrow
             className="h-9 w-9 text-white"
-            trend={graphData?.glucoseMeasurement?.TrendArrow ?? 1}
+            trend={graphData?.glucoseMeasurement?.TrendArrow ?? 3}
           />
         </div>
       </div>

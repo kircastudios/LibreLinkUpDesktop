@@ -12,7 +12,20 @@ import {
   normalizeTimeZone,
   normalizeUnit,
 } from './reportHtml';
-import { getReportStrings } from './reportI18n';
+import { getReportStrings, SUPPORTED_REPORT_LANGS } from './reportI18n';
+
+const SUPPORTED_LANG_SET = new Set(SUPPORTED_REPORT_LANGS.map((l) => l.code));
+
+function detectLangFromHeader(acceptLang: string | null): string | null {
+  if (!acceptLang) return null;
+  for (const part of acceptLang.split(',')) {
+    const code = part.split(';')[0].trim().toLowerCase().split(/[-_]/)[0];
+    if (SUPPORTED_LANG_SET.has(code)) {
+      return code;
+    }
+  }
+  return null;
+}
 
 function securityHeaders(): Record<string, string> {
   return {
@@ -357,6 +370,7 @@ export default {
         url.searchParams.get('lang') ||
         prefs?.lang ||
         env.DEFAULT_LANG ||
+        detectLangFromHeader(request.headers.get('Accept-Language')) ||
         'en';
       const timeZone = normalizeTimeZone(
         url.searchParams.get('tz') || prefs?.timezone || env.TIMEZONE || 'UTC',
@@ -558,6 +572,7 @@ export default {
         url.searchParams.get('lang') ||
         prefs?.lang ||
         env.DEFAULT_LANG ||
+        detectLangFromHeader(request.headers.get('Accept-Language')) ||
         'en';
       const unit = normalizeUnit(
         url.searchParams.get('unit') ||
@@ -565,34 +580,26 @@ export default {
           env.DEFAULT_UNIT ||
           'mg/dL',
       );
-      const timeZone = normalizeTimeZone(
-        url.searchParams.get('tz') || prefs?.timezone || env.TIMEZONE || 'UTC',
-      );
+      const explicitTz =
+        url.searchParams.get('tz') || prefs?.timezone || env.TIMEZONE || '';
+      const tzIsDefault = !explicitTz.trim();
+      const timeZone = normalizeTimeZone(explicitTz || 'UTC');
 
-      const urgentLow = clampInt(
-        url.searchParams.get('ulow'),
-        settings?.urgent_low ?? 55,
-        30,
-        120,
-      );
-      const targetLow = clampInt(
-        url.searchParams.get('low'),
-        settings?.target_low ?? 70,
-        40,
-        150,
-      );
-      const targetHigh = clampInt(
-        url.searchParams.get('high'),
-        settings?.target_high ?? 180,
-        120,
-        400,
-      );
-      const urgentHigh = clampInt(
-        url.searchParams.get('uhigh'),
-        settings?.urgent_high ?? 250,
-        150,
-        500,
-      );
+      const defULow = settings?.urgent_low ?? 55;
+      const defLow = settings?.target_low ?? 70;
+      const defHigh = settings?.target_high ?? 180;
+      const defUHigh = settings?.urgent_high ?? 250;
+
+      let urgentLow = clampInt(url.searchParams.get('ulow'), defULow, 30, 120);
+      let targetLow = clampInt(url.searchParams.get('low'), defLow, 40, 150);
+      let targetHigh = clampInt(url.searchParams.get('high'), defHigh, 120, 400);
+      let urgentHigh = clampInt(url.searchParams.get('uhigh'), defUHigh, 150, 500);
+      if (!(urgentLow < targetLow && targetLow < targetHigh && targetHigh < urgentHigh)) {
+        urgentLow = defULow;
+        targetLow = defLow;
+        targetHigh = defHigh;
+        urgentHigh = defUHigh;
+      }
 
       let initialSyncError: string | null = null;
       if (Date.now() - (syncStatBefore?.last_ok_ms ?? 0) >= 45_000) {
@@ -650,6 +657,7 @@ export default {
           secretKey: url.searchParams.get('key') || undefined,
           lastSyncMs: syncStat?.last_ok_ms ?? cache?.updated_at ?? null,
           lastError: initialSyncError ?? syncStat?.last_error ?? null,
+          tzIsDefault,
         },
       });
 

@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Impostazioni",
   "UnableToFetchData": "Impossibile recuperare i dati glicemici. Riprova.",
   "NoConnectionsFound": "Nessuna connessione LibreLinkUp trovata. Configura una connessione nell'app Libre.",
-  "FailedToLoadData": "Caricamento dati fallito. Controlla la connessione internet."
+  "FailedToLoadData": "Caricamento dati fallito. Controlla la connessione internet.",
+  "LoginErrorPrivacy": "È richiesta l’accettazione dell’informativa sulla privacy. Apri l’app ufficiale LibreLinkUp e accetta i termini.",
+  "LoginErrorInvalidCredentials": "Credenziali non valide. Controlla e-mail e password.",
+  "LoginErrorAuthFailed": "Autenticazione non riuscita.",
+  "LoginErrorUnknown": "Si è verificato un errore sconosciuto.",
+  "LoginErrorServer": "Errore del server ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Impossibile connettersi al server. Controlla la connessione Internet.",
+  "LoginErrorTimeout": "Richiesta scaduta. Riprova.",
+  "LoginErrorNetwork": "Errore di rete. Controlla la connessione Internet.",
+  "LoginErrorUnexpected": "Si è verificato un errore imprevisto. Riprova."
 }

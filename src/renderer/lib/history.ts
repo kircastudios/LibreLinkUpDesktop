@@ -5,6 +5,22 @@ export type GlucoseReading = {
   source: 'live' | 'graph' | 'cloud';
 };
 
+export function extractMgDl(pt: any): number | null {
+  if (!pt || typeof pt !== 'object') return null;
+  if (pt.ValueInMgPerDl !== undefined && pt.ValueInMgPerDl !== null) {
+    const v = Number(pt.ValueInMgPerDl);
+    return Number.isFinite(v) && v > 0 && v <= 1000 ? v : null;
+  }
+  if (pt.Value !== undefined && pt.Value !== null) {
+    const raw = Number(pt.Value);
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    // GlucoseUnits === 0 denotes mmol/L in Abbott LibreView API
+    const mgdl = pt.GlucoseUnits === 0 || raw < 35 ? raw * 18.0182 : raw;
+    return mgdl > 0 && mgdl <= 1000 ? mgdl : null;
+  }
+  return null;
+}
+
 export function parseLibreTimestamp(
   factoryTimestamp?: string | null,
   localTimestamp?: string | null,
@@ -18,8 +34,13 @@ export function parseLibreTimestamp(
       /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i,
     );
     if (mdy) {
-      const month = Number(mdy[1]);
-      const day = Number(mdy[2]);
+      let month = Number(mdy[1]);
+      let day = Number(mdy[2]);
+      if (month > 12 && day <= 12) {
+        const tmp = month;
+        month = day;
+        day = tmp;
+      }
       const year = Number(mdy[3]);
       let hour = Number(mdy[4]);
       const minute = Number(mdy[5]);
@@ -69,8 +90,8 @@ export function extractReadingsFromGraphResponse(
 
   if (Array.isArray(graphData)) {
     for (const pt of graphData) {
-      const val = Number(pt?.ValueInMgPerDl ?? pt?.Value);
-      if (!Number.isFinite(val) || val <= 0) continue;
+      const val = extractMgDl(pt);
+      if (val === null) continue;
       const tsMs = parseLibreTimestamp(pt?.FactoryTimestamp, pt?.Timestamp);
       if (!tsMs) continue;
       out.push({
@@ -85,9 +106,9 @@ export function extractReadingsFromGraphResponse(
 
   const cur = connection?.glucoseMeasurement;
   if (cur) {
-    const val = Number(cur?.ValueInMgPerDl ?? cur?.Value);
+    const val = extractMgDl(cur);
     const tsMs = parseLibreTimestamp(cur?.FactoryTimestamp, cur?.Timestamp);
-    if (Number.isFinite(val) && val > 0 && tsMs) {
+    if (val !== null && tsMs) {
       out.push({
         timestampMs: tsMs,
         valueMgDl: Math.round(val),

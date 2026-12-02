@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "தனியுரிமைக் கொள்கையை ஏற்க வேண்டும். அதிகாரப்பூர்வ LibreLinkUp மொபைல் செயலியைத் திறந்து விதிமுறைகளை ஏற்கவும்.",
+  "LoginErrorInvalidCredentials": "தவறான உள்நுழைவு விவரங்கள். உங்கள் மின்னஞ்சல் மற்றும் கடவுச்சொல்லைச் சரிபார்க்கவும்.",
+  "LoginErrorAuthFailed": "அங்கீகாரம் தோல்வியடைந்தது.",
+  "LoginErrorUnknown": "அறியப்படாத பிழை ஏற்பட்டது.",
+  "LoginErrorServer": "சேவையகப் பிழை ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "சேவையகத்துடன் இணைக்க முடியவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.",
+  "LoginErrorTimeout": "கோரிக்கை நேரம் முடிந்தது. மீண்டும் முயற்சிக்கவும்.",
+  "LoginErrorNetwork": "பிணையப் பிழை. இணைய இணைப்பைச் சரிபார்க்கவும்.",
+  "LoginErrorUnexpected": "எதிர்பாராத பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்."
 }

@@ -122,6 +122,7 @@ export function updateTrayNumber(
   targetLow?: number,
   targetHigh?: number,
   trendArrow?: number,
+  urgentHigh?: number,
 ) {
   const trayVisible = localStorage.getItem('trayVisible') !== '0';
   if (!trayVisible) return;
@@ -135,6 +136,7 @@ export function updateTrayNumber(
       targetLow,
       targetHigh,
       trendArrow,
+      urgentHigh,
     );
   }
 }

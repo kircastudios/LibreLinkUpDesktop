@@ -136,7 +136,7 @@ export default function SettingsGeneralPage() {
           <p className="text-gray-400">{t('WindowMode')}</p>
           <Select key={currentWindowMode} onValueChange={handleSetWindowMode} defaultValue={currentWindowMode ?? 'windowed'}>
             <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder={("SelectMode")} />
+              <SelectValue placeholder={t("SelectMode")} />
             </SelectTrigger>
             <SelectContent>
               {windowModes.map(item => (
@@ -152,7 +152,7 @@ export default function SettingsGeneralPage() {
           <p className="text-gray-400">{t('Unit')}</p>
           <Select onValueChange={handleSetResultUnit} defaultValue={resultUnit ?? 'mg/dL'}>
             <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder={("SelectUnit")} />
+              <SelectValue placeholder={t("SelectUnit")} />
             </SelectTrigger>
             <SelectContent>
               {resultUnits.map(item => (

@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "Godkännande av integritetspolicy krävs. Öppna den officiella LibreLinkUp-appen och godkänn villkoren.",
+  "LoginErrorInvalidCredentials": "Ogiltiga inloggningsuppgifter. Kontrollera e-post och lösenord.",
+  "LoginErrorAuthFailed": "Autentisering misslyckades.",
+  "LoginErrorUnknown": "Ett okänt fel inträffade.",
+  "LoginErrorServer": "Serverfel ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Kunde inte ansluta till servern. Kontrollera din internetanslutning.",
+  "LoginErrorTimeout": "Tidsgränsen för begäran överskreds. Försök igen.",
+  "LoginErrorNetwork": "Nätverksfel. Kontrollera din internetanslutning.",
+  "LoginErrorUnexpected": "Ett oväntat fel inträffade. Försök igen."
 }

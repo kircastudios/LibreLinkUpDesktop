@@ -5,14 +5,14 @@ let mainWindow: BrowserWindow | null = null;
 
 export const registerTrayHandler = () => {
 
-  ipcMain.on('update-tray-number', (event, number: number, unit: string, targetLow?: number, targetHigh?: number, trendArrow?: number) => {
+  ipcMain.on('update-tray-number', (event, number: number, unit: string, targetLow?: number, targetHigh?: number, trendArrow?: number, urgentHigh?: number) => {
     try {
-      updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow);
+      updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow, urgentHigh);
     } catch (error) {
       console.error('Error updating tray number:', error);
       if (mainWindow) {
         createTray(mainWindow);
-        updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow);
+        updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow, urgentHigh);
       }
     }
   });

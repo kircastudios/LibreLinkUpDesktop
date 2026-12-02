@@ -57,17 +57,36 @@ export interface TimeWeightedStats {
   stdPctAbove240: number;
 }
 
-const SLOT_HOURS: [number, number][] = [
-  [0, 6],
-  [6, 9],
-  [9, 12],
-  [12, 15],
-  [15, 18],
-  [18, 21],
-  [21, 24],
-];
-
 const partsFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const displayFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const tzDayOffsetCache = new Map<string, Map<number, number | null>>();
+const utcDayKeyCache = new Map<
+  number,
+  { year: string; month: string; day: string; dayKey: string }
+>();
+
+function getCachedFormatter(
+  cacheKey: string,
+  bcp47: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let fmt = displayFormatterCache.get(cacheKey);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(bcp47, options);
+    if (displayFormatterCache.size > 200) displayFormatterCache.clear();
+    displayFormatterCache.set(cacheKey, fmt);
+  }
+  return fmt;
+}
+
+export interface ZonedParts {
+  year: string;
+  month: string;
+  day: string;
+  dayKey: string;
+  hour: number;
+  minute: number;
+}
 
 export function detectSystemTimeZone(): string {
   try {
@@ -124,10 +143,47 @@ export function getTrendMeta(
   }
 }
 
-function getZonedParts(
+function getExactZonedParts(
   tsMs: number,
+  fmt: Intl.DateTimeFormat,
+): ZonedParts & {
+  second: number;
+  yearNum: number;
+  monthNum: number;
+  dayNum: number;
+} {
+  const parts = fmt.formatToParts(new Date(tsMs));
+  let year = '1970';
+  let month = '01';
+  let day = '01';
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const p of parts) {
+    if (p.type === 'year') year = p.value;
+    else if (p.type === 'month') month = p.value;
+    else if (p.type === 'day') day = p.value;
+    else if (p.type === 'hour') hour = Number(p.value) % 24;
+    else if (p.type === 'minute') minute = Number(p.value);
+    else if (p.type === 'second') second = Number(p.value);
+  }
+  return {
+    year,
+    month,
+    day,
+    dayKey: `${year}-${month}-${day}`,
+    hour,
+    minute,
+    second,
+    yearNum: Number(year),
+    monthNum: Number(month),
+    dayNum: Number(day),
+  };
+}
+
+export function createZonedResolver(
   timeZone: string,
-): { year: string; month: string; day: string; hour: number; minute: number } {
+): (tsMs: number) => ZonedParts {
   let fmt = partsFormatterCache.get(timeZone);
   if (!fmt) {
     fmt = new Intl.DateTimeFormat('en-US', {
@@ -137,24 +193,75 @@ function getZonedParts(
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
+      second: '2-digit',
       hourCycle: 'h23',
     });
+    if (partsFormatterCache.size > 64) partsFormatterCache.clear();
     partsFormatterCache.set(timeZone, fmt);
   }
-  const parts = fmt.formatToParts(new Date(tsMs));
-  let year = '1970';
-  let month = '01';
-  let day = '01';
-  let hour = 0;
-  let minute = 0;
-  for (const p of parts) {
-    if (p.type === 'year') year = p.value;
-    else if (p.type === 'month') month = p.value;
-    else if (p.type === 'day') day = p.value;
-    else if (p.type === 'hour') hour = Number(p.value) % 24;
-    else if (p.type === 'minute') minute = Number(p.value);
+
+  const computeOffsetMs = (tsMs: number): number => {
+    const truncated = Math.floor(tsMs / 1000) * 1000;
+    const zp = getExactZonedParts(truncated, fmt!);
+    const localAsUtc = Date.UTC(
+      zp.yearNum,
+      zp.monthNum - 1,
+      zp.dayNum,
+      zp.hour,
+      zp.minute,
+      zp.second,
+    );
+    return localAsUtc - truncated;
+  };
+
+  let dayOffsetCache = tzDayOffsetCache.get(timeZone);
+  if (!dayOffsetCache) {
+    dayOffsetCache = new Map<number, number | null>();
+    if (tzDayOffsetCache.size > 64) tzDayOffsetCache.clear();
+    tzDayOffsetCache.set(timeZone, dayOffsetCache);
+  } else if (dayOffsetCache.size > 500) {
+    dayOffsetCache.clear();
   }
-  return { year, month, day, hour, minute };
+
+  return (tsMs: number): ZonedParts => {
+    const utcDay = Math.floor(tsMs / 86400_000);
+    let offsetMs = dayOffsetCache!.get(utcDay);
+    if (offsetMs === undefined) {
+      const t0 = utcDay * 86400_000;
+      const o0 = computeOffsetMs(t0);
+      const oMid = computeOffsetMs(t0 + 43200_000);
+      const oEnd = computeOffsetMs(t0 + 86399_000);
+      offsetMs = o0 === oMid && oMid === oEnd ? o0 : null;
+      dayOffsetCache!.set(utcDay, offsetMs);
+    }
+
+    if (offsetMs === null) {
+      return getExactZonedParts(tsMs, fmt!);
+    }
+
+    const shifted = tsMs + offsetMs;
+    const localDay = Math.floor(shifted / 86400_000);
+    let dk = utcDayKeyCache.get(localDay);
+    if (!dk) {
+      const d = new Date(localDay * 86400_000);
+      const year = String(d.getUTCFullYear());
+      const month = pad2(d.getUTCMonth() + 1);
+      const day = pad2(d.getUTCDate());
+      dk = { year, month, day, dayKey: `${year}-${month}-${day}` };
+      if (utcDayKeyCache.size > 1000) utcDayKeyCache.clear();
+      utcDayKeyCache.set(localDay, dk);
+    }
+    const msInDay = ((shifted % 86400_000) + 86400_000) % 86400_000;
+    const totalMinutes = Math.floor(msInDay / 60_000);
+    return {
+      year: dk.year,
+      month: dk.month,
+      day: dk.day,
+      dayKey: dk.dayKey,
+      hour: Math.floor(totalMinutes / 60),
+      minute: totalMinutes % 60,
+    };
+  };
 }
 
 export function formatZonedDate(
@@ -162,12 +269,13 @@ export function formatZonedDate(
   timeZone: string,
   bcp47 = 'en-US',
 ): string {
-  return new Intl.DateTimeFormat(bcp47, {
+  const fmt = getCachedFormatter(`d|${bcp47}|${timeZone}`, bcp47, {
     timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date(tsMs));
+  });
+  return fmt.format(new Date(tsMs));
 }
 
 export function formatZonedDateWithDay(
@@ -176,13 +284,18 @@ export function formatZonedDateWithDay(
   bcp47 = 'en-US',
   longDay = false,
 ): string {
-  return new Intl.DateTimeFormat(bcp47, {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: longDay ? 'long' : 'short',
-  }).format(new Date(tsMs));
+  const fmt = getCachedFormatter(
+    `dw|${longDay ? 'L' : 'S'}|${bcp47}|${timeZone}`,
+    bcp47,
+    {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: longDay ? 'long' : 'short',
+    },
+  );
+  return fmt.format(new Date(tsMs));
 }
 
 export function formatZonedTime(
@@ -190,12 +303,13 @@ export function formatZonedTime(
   timeZone: string,
   bcp47 = 'en-US',
 ): string {
-  return new Intl.DateTimeFormat(bcp47, {
+  const fmt = getCachedFormatter(`t|${bcp47}|${timeZone}`, bcp47, {
     timeZone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(tsMs));
+  });
+  return fmt.format(new Date(tsMs));
 }
 
 export function formatZonedDateTime(
@@ -204,11 +318,6 @@ export function formatZonedDateTime(
   bcp47 = 'en-US',
 ): string {
   return `${formatZonedDate(tsMs, timeZone, bcp47)} ${formatZonedTime(tsMs, timeZone, bcp47)}`;
-}
-
-function getZonedDayKey(tsMs: number, timeZone: string): string {
-  const p = getZonedParts(tsMs, timeZone);
-  return `${p.year}-${p.month}-${p.day}`;
 }
 
 function pad2(n: number): string {
@@ -433,8 +542,8 @@ function classifyCode(v: number, t: ReportThresholds): EpisodeCode | null {
 
 function extractEpisodes(
   readings: GlucoseReading[],
+  zoned: ZonedParts[],
   t: ReportThresholds,
-  timeZone: string,
   s: ReportLocaleStrings,
 ): AlertEpisode[] {
   const episodes: AlertEpisode[] = [];
@@ -454,7 +563,8 @@ function extractEpisodes(
     uhigh: 'badge-uhigh',
   };
 
-  for (const r of readings) {
+  for (let i = 0; i < readings.length; i++) {
+    const r = readings[i];
     const code = classifyCode(r.valueMgDl, t);
     if (!code) {
       if (current) {
@@ -465,7 +575,7 @@ function extractEpisodes(
     }
 
     const isLow = code === 'low' || code === 'ulow';
-    const hr = getZonedParts(r.timestampMs, timeZone).hour;
+    const hr = zoned[i].hour;
     const isNight = hr >= 0 && hr < 6;
 
     if (
@@ -500,10 +610,10 @@ function extractEpisodes(
 
 function buildAgpSvg(
   readings: GlucoseReading[],
+  zoned: ZonedParts[],
   dayCount: number,
   t: ReportThresholds,
   unit: GlucoseUnit,
-  timeZone: string,
   s: ReportLocaleStrings,
 ): string {
   const W = 760;
@@ -515,10 +625,10 @@ function buildAgpSvg(
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const maxObserved = readings.reduce(
-    (m, r) => Math.max(m, r.valueMgDl),
-    t.urgentHigh + 20,
-  );
+  let maxObserved = t.urgentHigh + 20;
+  for (let i = 0; i < readings.length; i++) {
+    if (readings[i].valueMgDl > maxObserved) maxObserved = readings[i].valueMgDl;
+  }
   const yMin = 30;
   const yMax = Math.max(340, Math.ceil(maxObserved / 20) * 20);
   const yOf = (val: number) =>
@@ -551,8 +661,8 @@ function buildAgpSvg(
   const isSingleDay = dayCount <= 1;
 
   if (isSingleDay) {
-    const pts = readings.map((r) => {
-      const zp = getZonedParts(r.timestampMs, timeZone);
+    const pts = readings.map((r, idx) => {
+      const zp = zoned[idx];
       const m = zp.hour * 60 + zp.minute;
       return { x: xOfMinute(m), y: yOf(r.valueMgDl), v: r.valueMgDl, ts: r.timestampMs };
     });
@@ -594,14 +704,14 @@ function buildAgpSvg(
     dataLayers = `${lines}${dots}`;
   } else {
     const daySlotMap = new Map<string, number[][]>();
-    for (const r of readings) {
-      const dk = getZonedDayKey(r.timestampMs, timeZone);
-      let slots = daySlotMap.get(dk);
+    for (let i = 0; i < readings.length; i++) {
+      const r = readings[i];
+      const zp = zoned[i];
+      let slots = daySlotMap.get(zp.dayKey);
       if (!slots) {
         slots = Array.from({ length: 48 }, () => []);
-        daySlotMap.set(dk, slots);
+        daySlotMap.set(zp.dayKey, slots);
       }
-      const zp = getZonedParts(r.timestampMs, timeZone);
       const slot = zp.hour * 2 + (zp.minute >= 30 ? 1 : 0);
       slots[slot].push(r.valueMgDl);
     }
@@ -733,11 +843,15 @@ function buildAgpSvg(
   </svg>`;
 }
 
+interface ZonedReading {
+  r: GlucoseReading;
+  minuteOfDay: number;
+}
+
 function buildDailyMiniCurveSvg(
-  dayReadings: GlucoseReading[],
+  dayReadings: ZonedReading[],
   t: ReportThresholds,
   unit: GlucoseUnit,
-  timeZone: string,
 ): string {
   const W = 350;
   const H = 88;
@@ -748,54 +862,55 @@ function buildDailyMiniCurveSvg(
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const yMin = 35;
-  const yMax = Math.max(
-    320,
-    ...dayReadings.map((r) => Math.ceil(r.valueMgDl / 20) * 20),
-  );
+  let yMax = 320;
+  for (let i = 0; i < dayReadings.length; i++) {
+    const ceilVal = Math.ceil(dayReadings[i].r.valueMgDl / 20) * 20;
+    if (ceilVal > yMax) yMax = ceilVal;
+  }
   const yOf = (val: number) =>
     padT +
     plotH -
     ((Math.min(Math.max(val, yMin), yMax) - yMin) / (yMax - yMin)) * plotH;
-  const xOf = (tsMs: number) => {
-    const zp = getZonedParts(tsMs, timeZone);
-    const mins = zp.hour * 60 + zp.minute;
-    return padL + (mins / 1440) * plotW;
-  };
+  const xOfMin = (mins: number) => padL + (mins / 1440) * plotW;
 
   const bandTop = yOf(t.targetHigh);
   const bandBottom = yOf(t.targetLow);
 
-  const segments: GlucoseReading[][] = [];
-  let seg: GlucoseReading[] = [];
-  for (const r of dayReadings) {
-    if (seg.length > 0 && r.timestampMs - seg[seg.length - 1].timestampMs > 45 * 60_000) {
+  const segments: ZonedReading[][] = [];
+  let seg: ZonedReading[] = [];
+  for (const item of dayReadings) {
+    if (
+      seg.length > 0 &&
+      item.r.timestampMs - seg[seg.length - 1].r.timestampMs > 45 * 60_000
+    ) {
       segments.push(seg);
       seg = [];
     }
-    seg.push(r);
+    seg.push(item);
   }
   if (seg.length > 0) segments.push(seg);
 
   const lines = segments
     .map((segPts) =>
       segPts.length >= 2
-        ? `<polyline fill="none" stroke="#1e3a8a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${segPts.map((r) => `${xOf(r.timestampMs).toFixed(1)},${yOf(r.valueMgDl).toFixed(1)}`).join(' ')}" />`
-        : `<circle cx="${xOf(segPts[0].timestampMs).toFixed(1)}" cy="${yOf(segPts[0].valueMgDl).toFixed(1)}" r="2.5" fill="#1e3a8a" />`,
+        ? `<polyline fill="none" stroke="#1e3a8a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" points="${segPts.map((item) => `${xOfMin(item.minuteOfDay).toFixed(1)},${yOf(item.r.valueMgDl).toFixed(1)}`).join(' ')}" />`
+        : `<circle cx="${xOfMin(segPts[0].minuteOfDay).toFixed(1)}" cy="${yOf(segPts[0].r.valueMgDl).toFixed(1)}" r="2.5" fill="#1e3a8a" />`,
     )
     .join('');
 
   const outDots = dayReadings
-    .filter((r) => r.valueMgDl < t.targetLow || r.valueMgDl > t.targetHigh)
-    .map((r) => {
+    .filter((item) => item.r.valueMgDl < t.targetLow || item.r.valueMgDl > t.targetHigh)
+    .map((item) => {
+      const v = item.r.valueMgDl;
       const fill =
-        r.valueMgDl < t.urgentLow
+        v < t.urgentLow
           ? '#b91c1c'
-          : r.valueMgDl < t.targetLow
+          : v < t.targetLow
             ? '#ef4444'
-            : r.valueMgDl > t.urgentHigh
+            : v > t.urgentHigh
               ? '#ea580c'
               : '#d97706';
-      return `<circle cx="${xOf(r.timestampMs).toFixed(1)}" cy="${yOf(r.valueMgDl).toFixed(1)}" r="2.4" fill="${fill}" />`;
+      return `<circle cx="${xOfMin(item.minuteOfDay).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="2.4" fill="${fill}" />`;
     })
     .join('');
 
@@ -829,34 +944,48 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   const displayPatient = patientName.trim() || s.defaultPatient;
   const generatedAt = input.generatedAtMs ?? Date.now();
 
-  const sorted = [...input.readings]
-    .filter(
-      (r) =>
-        Number.isFinite(r.valueMgDl) &&
-        r.valueMgDl > 0 &&
-        r.timestampMs >= fromMs &&
-        r.timestampMs <= toMs,
-    )
-    .sort((a, b) => a.timestampMs - b.timestampMs);
+  const sorted: GlucoseReading[] = [];
+  let isAlreadySorted = true;
+  let prevTs = -Infinity;
+  for (let i = 0; i < input.readings.length; i++) {
+    const r = input.readings[i];
+    if (
+      Number.isFinite(r.valueMgDl) &&
+      r.valueMgDl > 0 &&
+      r.timestampMs >= fromMs &&
+      r.timestampMs <= toMs
+    ) {
+      if (r.timestampMs < prevTs) isAlreadySorted = false;
+      prevTs = r.timestampMs;
+      sorted.push(r);
+    }
+  }
+  if (!isAlreadySorted) {
+    sorted.sort((a, b) => a.timestampMs - b.timestampMs);
+  }
 
   const weights = computeVoronoiWeights(sorted);
   const stats = computeTimeWeightedStats(sorted, t, fromMs, toMs);
+  const resolveZoned = createZonedResolver(timeZone);
+  const zonedParts = new Array<ZonedParts>(sorted.length);
 
-  interface WeightedVal {
-    v: number;
-    w: number;
-  }
   interface DayBucket {
     dayKey: string;
     dateLabel: string;
     fullDateLabel: string;
-    slots: WeightedVal[][];
-    all: WeightedVal[];
-    rawReadings: GlucoseReading[];
+    slotSum: number[];
+    slotW: number[];
+    allSum: number;
+    allW: number;
+    inRangeW: number;
+    zonedReadings: ZonedReading[];
+    minVal: number;
+    maxVal: number;
   }
 
   const dayMap = new Map<string, DayBucket>();
-  const globalSlots: WeightedVal[][] = Array.from({ length: 7 }, () => []);
+  const globalSlotSum = [0, 0, 0, 0, 0, 0, 0];
+  const globalSlotW = [0, 0, 0, 0, 0, 0, 0];
   let nightW = 0;
   let nightSum = 0;
   let nightInRangeW = 0;
@@ -867,51 +996,55 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   for (let i = 0; i < sorted.length; i++) {
     const r = sorted[i];
     const w = weights[i];
-    const key = getZonedDayKey(r.timestampMs, timeZone);
+    const v = r.valueMgDl;
+    const vw = v * w;
+    const zp = resolveZoned(r.timestampMs);
+    zonedParts[i] = zp;
+    const key = zp.dayKey;
     let b = dayMap.get(key);
     if (!b) {
       b = {
         dayKey: key,
         dateLabel: formatZonedDateWithDay(r.timestampMs, timeZone, s.bcp47, false),
         fullDateLabel: formatZonedDateWithDay(r.timestampMs, timeZone, s.bcp47, true),
-        slots: Array.from({ length: 7 }, () => []),
-        all: [],
-        rawReadings: [],
+        slotSum: [0, 0, 0, 0, 0, 0, 0],
+        slotW: [0, 0, 0, 0, 0, 0, 0],
+        allSum: 0,
+        allW: 0,
+        inRangeW: 0,
+        zonedReadings: [],
+        minVal: v,
+        maxVal: v,
       };
       dayMap.set(key, b);
+    } else {
+      if (v < b.minVal) b.minVal = v;
+      if (v > b.maxVal) b.maxVal = v;
     }
 
-    const hr = getZonedParts(r.timestampMs, timeZone).hour;
-    const slotIdx = SLOT_HOURS.findIndex(([st, en]) => hr >= st && hr < en);
-    if (slotIdx >= 0) {
-      b.slots[slotIdx].push({ v: r.valueMgDl, w });
-      globalSlots[slotIdx].push({ v: r.valueMgDl, w });
-    }
-    b.all.push({ v: r.valueMgDl, w });
-    b.rawReadings.push(r);
+    const hr = zp.hour;
+    const slotIdx = hr < 6 ? 0 : Math.min(6, ((hr - 6) / 3 | 0) + 1);
+    b.slotSum[slotIdx] += vw;
+    b.slotW[slotIdx] += w;
+    globalSlotSum[slotIdx] += vw;
+    globalSlotW[slotIdx] += w;
 
-    const inTarget = r.valueMgDl >= t.targetLow && r.valueMgDl <= t.targetHigh;
+    b.allSum += vw;
+    b.allW += w;
+    const inTarget = v >= t.targetLow && v <= t.targetHigh;
+    if (inTarget) b.inRangeW += w;
+    b.zonedReadings.push({ r, minuteOfDay: hr * 60 + zp.minute });
+
     if (hr >= 0 && hr < 6) {
       nightW += w;
-      nightSum += r.valueMgDl * w;
+      nightSum += vw;
       if (inTarget) nightInRangeW += w;
     } else {
       dayW += w;
-      daySum += r.valueMgDl * w;
+      daySum += vw;
       if (inTarget) dayInRangeW += w;
     }
   }
-
-  const weightedAvg = (arr: WeightedVal[]): number | null => {
-    if (arr.length === 0) return null;
-    let sw = 0;
-    let sv = 0;
-    for (const item of arr) {
-      sw += item.w;
-      sv += item.v * item.w;
-    }
-    return sw > 0 ? sv / sw : null;
-  };
 
   const dailyRows = Array.from(dayMap.values()).sort((a, b) =>
     b.dayKey.localeCompare(a.dayKey),
@@ -920,7 +1053,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   const slotAvgs = s.slots
     .map((label, idx) => ({
       label,
-      avg: weightedAvg(globalSlots[idx]),
+      avg: globalSlotW[idx] > 0 ? globalSlotSum[idx] / globalSlotW[idx] : null,
     }))
     .filter((x): x is { label: string; avg: number } => x.avg !== null);
   const highestSlot =
@@ -932,7 +1065,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       ? slotAvgs.reduce((a, b) => (b.avg < a.avg ? b : a))
       : null;
 
-  const episodes = extractEpisodes(sorted, t, timeZone, s);
+  const episodes = extractEpisodes(sorted, zonedParts, t, s);
   const lowEpisodes = episodes.filter((e) => e.isLow);
   const criticalLowEpisodes = episodes.filter((e) => e.code === 'ulow');
   const nightLowEpisodes = lowEpisodes.filter((e) => e.isNight);
@@ -943,7 +1076,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     0,
   );
 
-  const agpSvg = buildAgpSvg(sorted, dailyRows.length, t, unit, timeZone, s);
+  const agpSvg = buildAgpSvg(sorted, zonedParts, dailyRows.length, t, unit, s);
   const live = input.liveSnapshot ?? null;
   const liveTrend = live ? getTrendMeta(live.trendArrow, s.langCode) : null;
 
@@ -1215,21 +1348,17 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       ${dailyRows
         .slice(0, 14)
         .map((d) => {
-          const avgDay = weightedAvg(d.all) ?? 0;
-          const minDay = Math.min(...d.rawReadings.map((r) => r.valueMgDl));
-          const maxDay = Math.max(...d.rawReadings.map((r) => r.valueMgDl));
-          const totalWDay = d.all.reduce((acc, x) => acc + x.w, 0);
-          const inRangeWDay = d.all
-            .filter((x) => x.v >= t.targetLow && x.v <= t.targetHigh)
-            .reduce((acc, x) => acc + x.w, 0);
-          const tirDay = totalWDay > 0 ? Math.round((inRangeWDay / totalWDay) * 100) : 0;
+          const avgDay = d.allW > 0 ? d.allSum / d.allW : 0;
+          const minDay = d.minVal;
+          const maxDay = d.maxVal;
+          const tirDay = d.allW > 0 ? Math.round((d.inRangeW / d.allW) * 100) : 0;
           return `
             <div class="daily-card">
               <div class="daily-card-head">
                 <strong>${escapeHtml(d.fullDateLabel)}</strong>
                 <span>${escapeHtml(s.avgShort)}: <strong>${formatGlucose(avgDay, unit)}</strong> • ${escapeHtml(s.tirShort)}: <strong>${tirDay}%</strong> • ${formatGlucose(minDay, unit)}–${formatGlucose(maxDay, unit)}</span>
               </div>
-              ${buildDailyMiniCurveSvg(d.rawReadings, t, unit, timeZone)}
+              ${buildDailyMiniCurveSvg(d.zonedReadings, t, unit)}
             </div>
           `;
         })
@@ -1252,19 +1381,15 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <tbody>
         ${dailyRows
           .map((d) => {
-            const avgDay = weightedAvg(d.all) ?? 0;
-            const minDay = Math.min(...d.rawReadings.map((r) => r.valueMgDl));
-            const maxDay = Math.max(...d.rawReadings.map((r) => r.valueMgDl));
-            const totalWDay = d.all.reduce((acc, x) => acc + x.w, 0);
-            const inRangeWDay = d.all
-              .filter((x) => x.v >= t.targetLow && x.v <= t.targetHigh)
-              .reduce((acc, x) => acc + x.w, 0);
-            const tirDay = totalWDay > 0 ? Math.round((inRangeWDay / totalWDay) * 100) : 0;
+            const avgDay = d.allW > 0 ? d.allSum / d.allW : 0;
+            const minDay = d.minVal;
+            const maxDay = d.maxVal;
+            const tirDay = d.allW > 0 ? Math.round((d.inRangeW / d.allW) * 100) : 0;
             return `<tr>
               <td class="day-col">${escapeHtml(d.dateLabel)}</td>
-              ${d.slots
-                .map((arr) => {
-                  const v = weightedAvg(arr);
+              ${d.slotW
+                .map((sw, idx) => {
+                  const v = sw > 0 ? d.slotSum[idx] / sw : null;
                   return `<td class="${getCellClass(v !== null ? Math.round(v) : null, t)}">${v !== null ? formatGlucose(v, unit) : '—'}</td>`;
                 })
                 .join('')}
@@ -1276,9 +1401,9 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           .join('')}
         <tr class="summary-row">
           <td class="day-col">${escapeHtml(s.periodAvgRow)}</td>
-          ${globalSlots
-            .map((arr) => {
-              const v = weightedAvg(arr);
+          ${globalSlotW
+            .map((sw, idx) => {
+              const v = sw > 0 ? globalSlotSum[idx] / sw : null;
               return `<td class="${getCellClass(v !== null ? Math.round(v) : null, t)}">${v !== null ? formatGlucose(v, unit) : '—'}</td>`;
             })
             .join('')}

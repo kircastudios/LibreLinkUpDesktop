@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "Απαιτείται αποδοχή της πολιτικής απορρήτου. Ανοίξτε την επίσημη εφαρμογή LibreLinkUp και αποδεχτείτε τους όρους.",
+  "LoginErrorInvalidCredentials": "Μη έγκυρα στοιχεία σύνδεσης. Ελέγξτε το email και τον κωδικό σας.",
+  "LoginErrorAuthFailed": "Αποτυχία ελέγχου ταυτότητας.",
+  "LoginErrorUnknown": "Παρουσιάστηκε άγνωστο σφάλμα.",
+  "LoginErrorServer": "Σφάλμα διακομιστή ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Αδυναμία σύνδεσης στον διακομιστή. Ελέγξτε τη σύνδεσή σας στο διαδίκτυο.",
+  "LoginErrorTimeout": "Λήξη χρονικού ορίου αιτήματος. Δοκιμάστε ξανά.",
+  "LoginErrorNetwork": "Σφάλμα δικτύου. Ελέγξτε τη σύνδεσή σας στο διαδίκτυο.",
+  "LoginErrorUnexpected": "Παρουσιάστηκε μη αναμενόμενο σφάλμα. Δοκιμάστε ξανά."
 }

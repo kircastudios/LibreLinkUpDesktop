@@ -26,6 +26,7 @@ interface TrayManagerState {
   currentUnit: string;
   targetLow: number;
   targetHigh: number;
+  urgentHigh: number | null;
   isCreated: boolean;
   trendArrow: number;
 }
@@ -52,6 +53,7 @@ class TrayManager {
     currentUnit: '',
     targetLow: 70,
     targetHigh: 180,
+    urgentHigh: null,
     isCreated: false,
     trendArrow: 3,
   };
@@ -128,6 +130,7 @@ class TrayManager {
     targetLow?: number,
     targetHigh?: number,
     trendArrow?: number,
+    urgentHigh?: number,
   ): void {
     this.state.previousNumber = this.state.currentNumber;
 
@@ -139,6 +142,10 @@ class TrayManager {
     if (targetLow !== undefined && targetHigh !== undefined) {
       this.state.targetLow = targetLow;
       this.state.targetHigh = targetHigh;
+    }
+
+    if (urgentHigh !== undefined && Number.isFinite(urgentHigh)) {
+      this.state.urgentHigh = urgentHigh;
     }
 
     if (trendArrow !== undefined) {
@@ -574,12 +581,17 @@ class TrayManager {
   private getBackgroundColorForGlucoseLevel(level: number): RGBAColor {
     const targetLow = this.state.targetLow;
     const targetHigh = this.state.targetHigh;
-    const urgentHigh = Math.max(HIGH, targetHigh);
+    const urgentLow = Math.min(LOW, targetLow);
+    const urgentHigh =
+      this.state.urgentHigh !== null
+        ? Math.max(this.state.urgentHigh, targetHigh)
+        : Math.max(HIGH, targetHigh);
 
     // Convert level to mg/dL for consistent comparison if unit is mmol/L
-    const levelInMgPerDl = this.state.currentUnit === 'mmol/L' ? level * 18 : level;
+    const levelInMgPerDl =
+      this.state.currentUnit === 'mmol/L' ? level * 18.0182 : level;
 
-    if (levelInMgPerDl < LOW) {
+    if (levelInMgPerDl < urgentLow) {
       return { r: 239, g: 68, b: 68, a: 255 }; // bg-red-500
     }
 
@@ -587,8 +599,10 @@ class TrayManager {
       return { r: 249, g: 115, b: 22, a: 255 }; // bg-orange-500
     }
 
-    if ((levelInMgPerDl < targetLow && levelInMgPerDl >= LOW) ||
-        (levelInMgPerDl > targetHigh && levelInMgPerDl <= urgentHigh)) {
+    if (
+      (levelInMgPerDl < targetLow && levelInMgPerDl >= urgentLow) ||
+      (levelInMgPerDl > targetHigh && levelInMgPerDl <= urgentHigh)
+    ) {
       return { r: 234, g: 179, b: 8, a: 255 }; // bg-yellow-500
     }
 
@@ -610,8 +624,8 @@ const trayManager = new TrayManager();
 
 // Export public API
 export const createTray = (window: BrowserWindow) => trayManager.createTray(window);
-export const updateTrayNumber = (newNumber: number, unit: string, targetLow?: number, targetHigh?: number, trendArrow?: number) =>
-  trayManager.updateTrayNumber(newNumber, unit, targetLow, targetHigh, trendArrow);
+export const updateTrayNumber = (newNumber: number, unit: string, targetLow?: number, targetHigh?: number, trendArrow?: number, urgentHigh?: number) =>
+  trayManager.updateTrayNumber(newNumber, unit, targetLow, targetHigh, trendArrow, urgentHigh);
 export const updateTrayTargets = (targetLow: number, targetHigh: number) =>
   trayManager.updateTargets(targetLow, targetHigh);
 export const destroyTray = () => trayManager.destroyTray();

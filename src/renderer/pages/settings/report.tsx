@@ -22,6 +22,7 @@ import {
 } from '@/lib/history';
 import {
   detectSystemTimeZone,
+  formatGlucose,
   formatZonedDateTime,
   generateDoctorReportHtml,
   getTrendMeta,
@@ -333,6 +334,9 @@ export default function SettingsReportPage() {
               uLow: effective.urgentLow,
               uHigh: effective.urgentHigh,
             })}
+            {normalizeUnit(resultUnit) === 'mmol/L'
+              ? ` (${formatGlucose(effective.low, 'mmol/L')}–${formatGlucose(effective.high, 'mmol/L')} mmol/L)`
+              : ''}
           </p>
         </div>
 

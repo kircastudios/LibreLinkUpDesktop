@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Settings",
   "UnableToFetchData": "Unable to fetch glucose data. Please try again.",
   "NoConnectionsFound": "No LibreLinkUp connections found. Please set up a follower connection in your Libre app.",
-  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection."
+  "FailedToLoadData": "Failed to load glucose data. Please check your internet connection.",
+  "LoginErrorPrivacy": "රහස්‍යතා ප්‍රතිපත්තිය පිළිගැනීම අවශ්‍යයි. නිල LibreLinkUp ජංගම යෙදුම විවෘත කර නව කොන්දේසි පිළිගන්න.",
+  "LoginErrorInvalidCredentials": "වලංගු නොවන පිවිසුම් තොරතුරු. කරුණාකර ඊමේල් සහ මුරපදය පරීක්ෂා කරන්න.",
+  "LoginErrorAuthFailed": "සත්‍යාපනය අසාර්ථක විය.",
+  "LoginErrorUnknown": "නොදන්නා දෝෂයක් ඇතිවිය.",
+  "LoginErrorServer": "සේවාදායක දෝෂය ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "සේවාදායකයට සම්බන්ධ විය නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
+  "LoginErrorTimeout": "ඉල්ලීමේ කාලය ඉකුත් විය. නැවත උත්සාහ කරන්න.",
+  "LoginErrorNetwork": "ජාල දෝෂයකි. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කරන්න.",
+  "LoginErrorUnexpected": "අනපේක්ෂිත දෝෂයක් ඇතිවිය. නැවත උත්සාහ කරන්න."
 }

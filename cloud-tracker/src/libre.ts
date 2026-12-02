@@ -110,6 +110,22 @@ export function extractExpFromJwt(token?: string | null): number {
   }
 }
 
+export function extractMgDl(pt: any): number | null {
+  if (!pt || typeof pt !== 'object') return null;
+  if (pt.ValueInMgPerDl !== undefined && pt.ValueInMgPerDl !== null) {
+    const v = Number(pt.ValueInMgPerDl);
+    return Number.isFinite(v) && v > 0 && v <= 1000 ? v : null;
+  }
+  if (pt.Value !== undefined && pt.Value !== null) {
+    const raw = Number(pt.Value);
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    // GlucoseUnits === 0 denotes mmol/L in Abbott LibreView API
+    const mgdl = pt.GlucoseUnits === 0 || raw < 35 ? raw * 18.0182 : raw;
+    return mgdl > 0 && mgdl <= 1000 ? mgdl : null;
+  }
+  return null;
+}
+
 export function parseLibreTimestamp(
   factoryTimestamp?: string | null,
   localTimestamp?: string | null,
@@ -123,8 +139,13 @@ export function parseLibreTimestamp(
       /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i,
     );
     if (mdy) {
-      const month = Number(mdy[1]);
-      const day = Number(mdy[2]);
+      let month = Number(mdy[1]);
+      let day = Number(mdy[2]);
+      if (month > 12 && day <= 12) {
+        const tmp = month;
+        month = day;
+        day = tmp;
+      }
       const year = Number(mdy[3]);
       let hour = Number(mdy[4]);
       const minute = Number(mdy[5]);
@@ -371,6 +392,19 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     activeRegion = fresh.region;
     cached.token = fresh.token;
     cached.account_id = fresh.accountId;
+    cached.region = fresh.region;
+    cached.expires_at = fresh.expiresAt;
+    await env.DB.prepare(
+      'UPDATE auth_cache SET token = ?, account_id = ?, region = ?, expires_at = ?, updated_at = ? WHERE id = 1',
+    )
+      .bind(
+        fresh.token,
+        fresh.accountId,
+        fresh.region,
+        fresh.expiresAt,
+        Date.now(),
+      )
+      .run();
     headers = await makeAuthHeaders(fresh.token, fresh.accountId);
     connRes = await fetchJson(
       `${getBaseUrl(activeRegion)}/connections`,
@@ -402,7 +436,18 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     );
   }
 
-  const conn = list[0];
+  let conn = list[0];
+  const configuredName = sanitizeSecret(env.PATIENT_NAME, true).toLowerCase();
+  if (list.length > 1 && configuredName) {
+    const matched = list.find((c: any) =>
+      [c.firstName, c.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(configuredName),
+    );
+    if (matched) conn = matched;
+  }
   const patientId: string = conn.patientId;
   const patientName: string =
     [conn.firstName, conn.lastName].filter(Boolean).join(' ').trim() ||
@@ -421,9 +466,17 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   }
 
   await env.DB.prepare(
-    'UPDATE auth_cache SET region = ?, patient_id = ?, patient_name = ?, updated_at = ? WHERE id = 1',
+    'UPDATE auth_cache SET token = ?, account_id = ?, region = ?, patient_id = ?, patient_name = ?, expires_at = ?, updated_at = ? WHERE id = 1',
   )
-    .bind(activeRegion, patientId, patientName, Date.now())
+    .bind(
+      cached.token,
+      cached.account_id,
+      activeRegion,
+      patientId,
+      patientName,
+      cached.expires_at,
+      Date.now(),
+    )
     .run();
 
   const rawPoints: any[] = [];
@@ -437,8 +490,8 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
 
   const byTs = new Map<number, GlucoseReading>();
   for (const pt of rawPoints) {
-    const val = Number(pt?.ValueInMgPerDl ?? pt?.Value);
-    if (!Number.isFinite(val) || val <= 0 || val > 1000) continue;
+    const val = extractMgDl(pt);
+    if (val === null) continue;
     const tsMs = parseLibreTimestamp(pt?.FactoryTimestamp, pt?.Timestamp);
     if (!tsMs) continue;
     const prev = byTs.get(tsMs);

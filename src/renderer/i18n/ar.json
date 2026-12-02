@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "الإعدادات",
   "UnableToFetchData": "تعذر جلب بيانات الجلوكوز. يرجى المحاولة مرة أخرى.",
   "NoConnectionsFound": "لم يتم العثور على اتصالات LibreLinkUp. يرجى إعداد اتصال في تطبيق Libre.",
-  "FailedToLoadData": "فشل تحميل بيانات الجلوكوز. تحقق من اتصال الإنترنت."
+  "FailedToLoadData": "فشل تحميل بيانات الجلوكوز. تحقق من اتصال الإنترنت.",
+  "LoginErrorPrivacy": "يلزم الموافقة على سياسة الخصوصية. يرجى فتح تطبيق LibreLinkUp الرسمي وقبول الشروط المحدّثة.",
+  "LoginErrorInvalidCredentials": "بيانات الدخول غير صحيحة. يرجى التحقق من البريد الإلكتروني وكلمة المرور.",
+  "LoginErrorAuthFailed": "فشل التحقق من الهوية.",
+  "LoginErrorUnknown": "حدث خطأ غير معروف.",
+  "LoginErrorServer": "خطأ في الخادم ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "تعذّر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت.",
+  "LoginErrorTimeout": "انتهت مهلة الطلب. يرجى المحاولة مرة أخرى.",
+  "LoginErrorNetwork": "خطأ في الشبكة. يرجى التحقق من اتصال الإنترنت.",
+  "LoginErrorUnexpected": "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
 }

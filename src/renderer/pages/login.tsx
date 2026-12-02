@@ -35,8 +35,8 @@ import {
 } from '@/lib/utils';
 
 const formSchema = z.object({
-  username: z.string().min(2).max(50),
-  password: z.string().min(2).max(50),
+  username: z.string().min(2).max(256),
+  password: z.string().min(2).max(256),
   country: z.string().min(2).max(50),
   language: z.string().min(2).max(50),
 })
@@ -44,7 +44,12 @@ const formSchema = z.object({
 export default function LoginPage() {
   const navigate = useNavigate()
   const { i18n, t } = useTranslation()
+  const storedLanguage = useAuthStore((state) => state.language)
   const setLanguage = useAuthStore((state) => state.setLanguage)
+
+  const defaultLang =
+    storedLanguage ||
+    (languages.some((l) => l.value === i18n.language) ? i18n.language : 'en')
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -52,7 +57,7 @@ export default function LoginPage() {
       username: "",
       password: "",
       country: "global",
-      language: "",
+      language: defaultLang,
     },
   })
 
@@ -62,7 +67,7 @@ export default function LoginPage() {
     try {
       const authData = await getAuthToken({
         country: values.country,
-        username: values.username,
+        username: values.username.trim(),
         password: values.password,
       }) as {
         token?: string;
@@ -79,19 +84,15 @@ export default function LoginPage() {
         navigate('/dashboard')
       } else if (authData?.error) {
         if (authData.error === 4) {
-          toast.error(
-            'Privacy policy error',
-          );
+          toast.error(t('LoginErrorPrivacy'));
         } else if (authData.error === 2) {
-          toast.error(
-            'Invalid credentials - Please check your username and password.',
-          );
+          toast.error(t('LoginErrorInvalidCredentials'));
         } else {
-          toast.error('Authentication failed');
+          toast.error(t('LoginErrorAuthFailed'));
         }
       }
       else{
-        toast.error("Unknown Error Occurred")
+        toast.error(t('LoginErrorUnknown'))
       }
     } catch (error: any) {
       console.error('Login error:', error);
@@ -99,17 +100,22 @@ export default function LoginPage() {
       if (error.response) {
         // HTTP error responses
         const status = error.response.status;
-        toast.error(`Server error (${status}): ${error.response.statusText || 'Unknown error'}`);
+        toast.error(
+          t('LoginErrorServer', {
+            status,
+            message: error.response.statusText || 'Unknown error',
+          }),
+        );
       } else if (error.request) {
         // Network error - no response received
-        toast.error('Unable to connect to server. Please check your internet connection.');
+        toast.error(t('LoginErrorNoConnection'));
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        toast.error('Request timeout. Please try again.');
+        toast.error(t('LoginErrorTimeout'));
       } else if (error.code === 'NETWORK_ERROR' || error.message?.includes('Network Error')) {
-        toast.error('Network error. Please check your internet connection.');
+        toast.error(t('LoginErrorNetwork'));
       } else {
         // Other errors
-        toast.error('An unexpected error occurred. Please try again.');
+        toast.error(t('LoginErrorUnexpected'));
       }
     }
   }

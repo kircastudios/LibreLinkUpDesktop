@@ -37,3 +37,15 @@ i18next.use(initReactI18next).init({
     tr: { translation: tr },
   },
 });
+
+const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
+
+function applyDocumentDirection(lng?: string) {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const base = (lng || 'en').toLowerCase().split(/[-_]/)[0];
+  document.documentElement.lang = base;
+  document.documentElement.dir = RTL_LANGS.has(base) ? 'rtl' : 'ltr';
+}
+
+applyDocumentDirection(i18next.language);
+i18next.on('languageChanged', applyDocumentDirection);

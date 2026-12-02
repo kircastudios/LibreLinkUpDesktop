@@ -136,5 +136,14 @@
   "DashboardSettingsTooltip": "Ayarlar",
   "UnableToFetchData": "Glikoz verisi alınamadı. Lütfen tekrar deneyin.",
   "NoConnectionsFound": "LibreLinkUp bağlantısı bulunamadı. Lütfen Libre uygulamanızdan bir takipçi bağlantısı ekleyin.",
-  "FailedToLoadData": "Glikoz verisi yüklenemedi. Lütfen internet bağlantınızı kontrol edin."
+  "FailedToLoadData": "Glikoz verisi yüklenemedi. Lütfen internet bağlantınızı kontrol edin.",
+  "LoginErrorPrivacy": "Gizlilik politikası / kullanım koşulları onayı gerekiyor. Lütfen resmi LibreLinkUp mobil uygulamasını açıp güncel koşulları onaylayın.",
+  "LoginErrorInvalidCredentials": "Geçersiz giriş bilgileri. Lütfen e-posta ve şifrenizi kontrol edin.",
+  "LoginErrorAuthFailed": "Kimlik doğrulama başarısız.",
+  "LoginErrorUnknown": "Bilinmeyen bir hata oluştu.",
+  "LoginErrorServer": "Sunucu hatası ({{status}}): {{message}}",
+  "LoginErrorNoConnection": "Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edin.",
+  "LoginErrorTimeout": "İstek zaman aşımına uğradı. Lütfen tekrar deneyin.",
+  "LoginErrorNetwork": "Ağ hatası. Lütfen internet bağlantınızı kontrol edin.",
+  "LoginErrorUnexpected": "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin."
 }
