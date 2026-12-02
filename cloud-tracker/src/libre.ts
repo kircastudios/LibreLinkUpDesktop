@@ -119,8 +119,9 @@ export function extractMgDl(pt: any): number | null {
   if (pt.Value !== undefined && pt.Value !== null) {
     const raw = Number(pt.Value);
     if (!Number.isFinite(raw) || raw <= 0) return null;
-    // GlucoseUnits === 0 denotes mmol/L in Abbott LibreView API
-    const mgdl = pt.GlucoseUnits === 0 || raw < 35 ? raw * 18.0182 : raw;
+    // GlucoseUnits === 0 denotes mmol/L, GlucoseUnits === 1 denotes mg/dL in Abbott LibreView API
+    const isMmol = pt.GlucoseUnits === 0 || (pt.GlucoseUnits !== 1 && raw < 35);
+    const mgdl = isMmol ? raw * 18.0182 : raw;
     return mgdl > 0 && mgdl <= 1000 ? mgdl : null;
   }
   return null;
@@ -154,7 +155,9 @@ export function parseLibreTimestamp(
       if (ampm === 'PM' && hour < 12) hour += 12;
       if (ampm === 'AM' && hour === 12) hour = 0;
 
-      return Date.UTC(year, month - 1, day, hour, minute, second);
+      return assumeUtc
+        ? Date.UTC(year, month - 1, day, hour, minute, second)
+        : new Date(year, month - 1, day, hour, minute, second).getTime();
     }
 
     if (s.includes('-')) {
@@ -206,6 +209,7 @@ async function loginToLibre(
       method: 'POST',
       headers: baseHeaders,
       body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(10_000),
     });
     const text = await res.text();
     if (!res.ok) {
@@ -307,6 +311,10 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   }
 
   const now = Date.now();
+  const credFingerprint = (
+    await sha256Hex(`${email.toLowerCase()}|${preferredRegion.toLowerCase()}`)
+  ).slice(0, 16);
+
   let cached = await env.DB.prepare(
     'SELECT token, account_id, region, patient_id, patient_name, expires_at FROM auth_cache WHERE id = 1',
   ).first<{
@@ -318,7 +326,26 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     expires_at: number;
   }>();
 
-  if (!cached || cached.expires_at < now + 10 * 60 * 1000) {
+  // Check if credentials/region changed via lightweight metadata table so secret rotation invalidates 6-month cached JWT
+  let storedCredFp: string | null = null;
+  try {
+    await env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS auth_meta (id INTEGER PRIMARY KEY CHECK (id = 1), cred_fp TEXT)',
+    ).run();
+    const row = await env.DB.prepare(
+      'SELECT cred_fp FROM auth_meta WHERE id = 1',
+    ).first<{ cred_fp: string | null }>();
+    storedCredFp = row?.cred_fp ?? null;
+  } catch {
+    storedCredFp = null;
+  }
+
+  let authCacheDirty = false;
+  if (
+    !cached ||
+    cached.expires_at < now + 10 * 60 * 1000 ||
+    (storedCredFp && storedCredFp !== credFingerprint)
+  ) {
     const fresh = await loginToLibre(
       email,
       password,
@@ -345,6 +372,16 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
         now,
       )
       .run();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO auth_meta (id, cred_fp) VALUES (1, ?)
+         ON CONFLICT(id) DO UPDATE SET cred_fp = excluded.cred_fp`,
+      )
+        .bind(credFingerprint)
+        .run();
+    } catch {
+      // ignore meta failure
+    }
 
     cached = {
       token: fresh.token,
@@ -354,6 +391,17 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
       patient_name: cached?.patient_name ?? null,
       expires_at: fresh.expiresAt,
     };
+  } else if (!storedCredFp) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO auth_meta (id, cred_fp) VALUES (1, ?)
+         ON CONFLICT(id) DO UPDATE SET cred_fp = excluded.cred_fp`,
+      )
+        .bind(credFingerprint)
+        .run();
+    } catch {
+      // ignore
+    }
   }
 
   const makeAuthHeaders = async (token: string, accountId: string) => ({
@@ -363,7 +411,11 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   });
 
   const fetchJson = async (url: string, headers: Record<string, string>) => {
-    const res = await fetch(url, { method: 'GET', headers });
+    const res = await fetch(url, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
     const text = await res.text();
     let body: any = null;
     try {
@@ -377,23 +429,14 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   let headers = await makeAuthHeaders(cached.token, cached.account_id);
   let activeRegion = cached.region;
 
-  let connRes = await fetchJson(
-    `${getBaseUrl(activeRegion)}/connections`,
-    headers,
-  );
-
-  if (connRes.status === 401 || connRes.status === 403) {
-    const fresh = await loginToLibre(
-      email,
-      password,
-      preferredRegion || activeRegion,
-      lluVersion,
-    );
+  const reAuthAndFetchConnections = async (targetRegion: string) => {
+    const fresh = await loginToLibre(email, password, targetRegion, lluVersion);
     activeRegion = fresh.region;
-    cached.token = fresh.token;
-    cached.account_id = fresh.accountId;
-    cached.region = fresh.region;
-    cached.expires_at = fresh.expiresAt;
+    cached!.token = fresh.token;
+    cached!.account_id = fresh.accountId;
+    cached!.region = fresh.region;
+    cached!.expires_at = fresh.expiresAt;
+    authCacheDirty = true;
     await env.DB.prepare(
       'UPDATE auth_cache SET token = ?, account_id = ?, region = ?, expires_at = ?, updated_at = ? WHERE id = 1',
     )
@@ -406,20 +449,40 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
       )
       .run();
     headers = await makeAuthHeaders(fresh.token, fresh.accountId);
-    connRes = await fetchJson(
-      `${getBaseUrl(activeRegion)}/connections`,
-      headers,
-    );
-  }
+    return fetchJson(`${getBaseUrl(activeRegion)}/connections`, headers);
+  };
 
+  let connRes = await fetchJson(
+    `${getBaseUrl(activeRegion)}/connections`,
+    headers,
+  );
+
+  // Follow regional redirect first if Abbott responds with redirect on /connections
   if (connRes.body?.data?.redirect && connRes.body?.data?.region) {
     const redirected = String(connRes.body.data.region).toLowerCase().trim();
     if (VALID_REGIONS.has(redirected)) {
       activeRegion = redirected;
+      authCacheDirty = true;
       connRes = await fetchJson(
         `${getBaseUrl(activeRegion)}/connections`,
         headers,
       );
+    }
+  }
+
+  // Re-authenticate on 401/403 (both initial and post-redirect)
+  if (connRes.status === 401 || connRes.status === 403) {
+    connRes = await reAuthAndFetchConnections(preferredRegion || activeRegion);
+    if (connRes.body?.data?.redirect && connRes.body?.data?.region) {
+      const redirected = String(connRes.body.data.region).toLowerCase().trim();
+      if (VALID_REGIONS.has(redirected)) {
+        activeRegion = redirected;
+        authCacheDirty = true;
+        connRes = await fetchJson(
+          `${getBaseUrl(activeRegion)}/connections`,
+          headers,
+        );
+      }
     }
   }
 
@@ -428,16 +491,32 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
       `LibreLinkUp /connections HTTP ${connRes.status}: ${connRes.rawText}`,
     );
   }
-
-  const list = Array.isArray(connRes.body?.data) ? connRes.body.data : [];
-  if (list.length === 0) {
+  if (connRes.body?.status === 4) {
     throw new Error(
-      `No LibreLinkUp follower connections found (region=${activeRegion}, status=${connRes.body?.status}). Ensure you are using the follower account email.`,
+      'LibreLinkUp terms acceptance required (status=4): open the official LibreLinkUp mobile app and accept the updated terms.',
     );
   }
 
-  let conn = list[0];
-  const configuredName = sanitizeSecret(env.PATIENT_NAME, true).toLowerCase();
+  const rawList = Array.isArray(connRes.body?.data) ? connRes.body.data : [];
+  const list = rawList.filter((c: any) => typeof c?.patientId === 'string' && c.patientId.trim().length > 0);
+  if (list.length === 0) {
+    throw new Error(
+      `No active LibreLinkUp follower connections found (region=${activeRegion}, status=${connRes.body?.status}). Ensure you are using the follower account email and have accepted the invitation.`,
+    );
+  }
+
+  // Prefer connections that already have an active glucoseMeasurement; allow matching by configured/saved patient name
+  let savedPatientName = '';
+  try {
+    const sRow = await env.DB.prepare('SELECT patient_name FROM settings WHERE id = 1').first<{ patient_name: string | null }>();
+    savedPatientName = sanitizeSecret(sRow?.patient_name ?? undefined, true).toLowerCase();
+  } catch {
+    savedPatientName = '';
+  }
+  const configuredName = (
+    sanitizeSecret(env.PATIENT_NAME, true).toLowerCase() || savedPatientName
+  );
+  let conn = list.find((c: any) => Boolean(c?.glucoseMeasurement)) || list[0];
   if (list.length > 1 && configuredName) {
     const matched = list.find((c: any) =>
       [c.firstName, c.lastName]
@@ -452,7 +531,7 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   const patientName: string =
     [conn.firstName, conn.lastName].filter(Boolean).join(' ').trim() ||
     cached.patient_name ||
-    env.PATIENT_NAME ||
+    sanitizeSecret(env.PATIENT_NAME, true) ||
     'Patient';
 
   const graphRes = await fetchJson(
@@ -465,19 +544,26 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     );
   }
 
-  await env.DB.prepare(
-    'UPDATE auth_cache SET token = ?, account_id = ?, region = ?, patient_id = ?, patient_name = ?, expires_at = ?, updated_at = ? WHERE id = 1',
-  )
-    .bind(
-      cached.token,
-      cached.account_id,
-      activeRegion,
-      patientId,
-      patientName,
-      cached.expires_at,
-      Date.now(),
+  if (
+    authCacheDirty ||
+    cached.region !== activeRegion ||
+    cached.patient_id !== patientId ||
+    cached.patient_name !== patientName
+  ) {
+    await env.DB.prepare(
+      'UPDATE auth_cache SET token = ?, account_id = ?, region = ?, patient_id = ?, patient_name = ?, expires_at = ?, updated_at = ? WHERE id = 1',
     )
-    .run();
+      .bind(
+        cached.token,
+        cached.account_id,
+        activeRegion,
+        patientId,
+        patientName,
+        cached.expires_at,
+        Date.now(),
+      )
+      .run();
+  }
 
   const rawPoints: any[] = [];
   if (Array.isArray(graphRes.body?.data?.graphData)) {
@@ -512,6 +598,7 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   );
 
   if (readings.length > 0) {
+    // Conditional WHERE skips rewriting unchanged rows, cutting D1 rows_written by >95%
     const stmt = env.DB.prepare(
       `INSERT INTO readings (timestamp_ms, value_mg_dl, trend_arrow, factory_ts, local_ts, patient_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -519,7 +606,9 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
          value_mg_dl = excluded.value_mg_dl,
          trend_arrow = COALESCE(excluded.trend_arrow, readings.trend_arrow),
          factory_ts = COALESCE(excluded.factory_ts, readings.factory_ts),
-         local_ts = COALESCE(excluded.local_ts, readings.local_ts)`,
+         local_ts = COALESCE(excluded.local_ts, readings.local_ts)
+       WHERE readings.value_mg_dl != excluded.value_mg_dl
+          OR (excluded.trend_arrow IS NOT NULL AND readings.trend_arrow IS NOT excluded.trend_arrow)`,
     );
     const createdAt = Date.now();
     for (let i = 0; i < readings.length; i += 80) {

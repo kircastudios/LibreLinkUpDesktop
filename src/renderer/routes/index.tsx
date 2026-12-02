@@ -1,4 +1,5 @@
-import { createMemoryRouter } from "react-router-dom"
+import type { ReactElement } from "react"
+import { createMemoryRouter, Navigate } from "react-router-dom"
 import LandingPage from "@/pages/landing"
 import LoginPage from "@/pages/login"
 import DashboardPage from "@/pages/dashboard"
@@ -6,16 +7,26 @@ import SettingsGeneralPage from "@/pages/settings/general"
 import SettingsAccountPage from "@/pages/settings/account"
 import SettingsAlertPage from "@/pages/settings/alert"
 import SettingsReportPage from "@/pages/settings/report"
+import { useAuthStore } from "@/stores/auth"
 
-export default function routes(isloggedIn: boolean) {
-  return createMemoryRouter([
-    { path: "/",  element: <LandingPage /> },
-    { path: "/login",  element: isloggedIn ? <DashboardPage /> : <LoginPage /> },
-    { path: "/dashboard",  element: isloggedIn ? <DashboardPage /> : <LoginPage /> },
-    { path: "/settings/general",  element: isloggedIn ? <SettingsGeneralPage /> : <LoginPage /> },
-    { path: "/settings/account",  element: isloggedIn ? <SettingsAccountPage /> : <LoginPage /> },
-    { path: "/settings/alert",  element: isloggedIn ? <SettingsAlertPage /> : <LoginPage /> },
-    { path: "/settings/report",  element: isloggedIn ? <SettingsReportPage /> : <LoginPage /> },
-
-  ])
+function RequireAuth({ children }: { children: ReactElement }) {
+  const token = useAuthStore((state) => state.token)
+  return token ? children : <Navigate to="/login" replace />
 }
+
+function PublicOnly({ children }: { children: ReactElement }) {
+  const token = useAuthStore((state) => state.token)
+  return token ? <Navigate to="/dashboard" replace /> : children
+}
+
+export const router = createMemoryRouter([
+  { path: "/", element: <LandingPage /> },
+  { path: "/login", element: <PublicOnly><LoginPage /></PublicOnly> },
+  { path: "/dashboard", element: <RequireAuth><DashboardPage /></RequireAuth> },
+  { path: "/settings/general", element: <RequireAuth><SettingsGeneralPage /></RequireAuth> },
+  { path: "/settings/account", element: <RequireAuth><SettingsAccountPage /></RequireAuth> },
+  { path: "/settings/alert", element: <RequireAuth><SettingsAlertPage /></RequireAuth> },
+  { path: "/settings/report", element: <RequireAuth><SettingsReportPage /></RequireAuth> },
+])
+
+export default router

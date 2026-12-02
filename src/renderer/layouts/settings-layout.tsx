@@ -61,23 +61,23 @@ export default function SettingsLayout({ children }: Props) {
           <SidebarButton
             label={t('General')}
             url="/settings/general"
-            icon={<MixerVerticalIcon className="mr-3" />}
+            icon={<MixerVerticalIcon className="me-3" />}
           />
 
           <SidebarButton
             label={t('Alert')}
             url="/settings/alert"
-            icon={<BellIcon className="mr-3" />}
+            icon={<BellIcon className="me-3" />}
           />
           <SidebarButton
             label={t('ReportAndCloud')}
             url="/settings/report"
-            icon={<FileTextIcon className="mr-3" />}
+            icon={<FileTextIcon className="me-3" />}
           />
           <SidebarButton
             label={t('Account')}
             url="/settings/account"
-            icon={<PersonIcon className="mr-3" />}
+            icon={<PersonIcon className="me-3" />}
           />
         </div>
         <div className="flex-1 px-6">{children}</div>

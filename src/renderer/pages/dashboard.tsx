@@ -28,9 +28,6 @@ import { useClearSession } from '@/hooks/session';
 export default function DashboardPage() {
   const { t } = useTranslation();
   const { clearSession } = useClearSession();
-  const token = useAuthStore((state) => state.token);
-  const country = useAuthStore((state) => state.country);
-  const accountId = useAuthStore((state) => state.accountId);
   const alertStore = useAlertStore();
   const [graphData, setGraphData] = useState<any>({});
   const [isReady, setIsReady] = useState(false);
@@ -52,6 +49,7 @@ export default function DashboardPage() {
         effective.high,
         graphData.glucoseMeasurement?.TrendArrow,
         effective.urgentHigh,
+        effective.urgentLow,
       );
     } else {
       console.log('No glucose data available for tray update');
@@ -60,10 +58,15 @@ export default function DashboardPage() {
 
   const populateGraphData = async () => {
     try {
+      const {
+        token: curToken,
+        country: curCountry,
+        accountId: curAccountId,
+      } = useAuthStore.getState();
       const res = await getCGMGraphData({
-        token: token ?? '',
-        country: country ?? '',
-        accountId: accountId ?? '',
+        token: curToken ?? '',
+        country: curCountry ?? '',
+        accountId: curAccountId ?? '',
       });
 
       if (res === null) {
@@ -152,7 +155,13 @@ export default function DashboardPage() {
 
   useEffect(() => {
     updateTrayManually();
-  }, [graphData, effective.low, effective.high, effective.urgentHigh]);
+  }, [
+    graphData,
+    effective.urgentLow,
+    effective.low,
+    effective.high,
+    effective.urgentHigh,
+  ]);
 
   useEffect(() => {
     const initializeTray = () => {

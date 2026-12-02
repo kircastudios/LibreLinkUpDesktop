@@ -76,10 +76,10 @@ export default function LoginPage() {
         error?: number;
       };
 
-      if (authData && !authData.error) {
-        const token = authData?.token || ''
-        const accountId = authData?.accountId || ''
-        const accountCountry = authData?.accountCountry || values.country
+      if (authData && !authData.error && authData.token) {
+        const token = authData.token
+        const accountId = authData.accountId || ''
+        const accountCountry = authData.accountCountry || values.country
         login(token, accountCountry, values.language, accountId)
         navigate('/dashboard')
       } else if (authData?.error) {
@@ -106,13 +106,13 @@ export default function LoginPage() {
             message: error.response.statusText || 'Unknown error',
           }),
         );
-      } else if (error.request) {
-        // Network error - no response received
-        toast.error(t('LoginErrorNoConnection'));
       } else if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
         toast.error(t('LoginErrorTimeout'));
       } else if (error.code === 'NETWORK_ERROR' || error.message?.includes('Network Error')) {
         toast.error(t('LoginErrorNetwork'));
+      } else if (error.request) {
+        // Network error - no response received
+        toast.error(t('LoginErrorNoConnection'));
       } else {
         // Other errors
         toast.error(t('LoginErrorUnexpected'));
@@ -131,10 +131,9 @@ export default function LoginPage() {
     const fetchWindowMode = async () => {
       const mode = await getLocalStorageWindowMode();
 
-      if(mode != 'windowed'){
+      if (mode && mode !== 'windowed') {
         setWindowMode('windowed');
       }
-
     };
     fetchWindowMode();
   }, []);

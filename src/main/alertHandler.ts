@@ -1,40 +1,36 @@
-import { ipcMain, app} from "electron";
+import { ipcMain, app } from "electron";
+import { pathToFileURL } from "url";
 import { getMainWindow } from './main';
 import { WindowModeManager } from './windowMode';
 import path from 'path';
 import fs from 'fs';
 
-const  setupAlertSoundFile = ()  => {
+const setupAlertSoundFile = () => {
   const appDataDir = app.getPath('userData');
-  console.log('App Data directory:', appDataDir);
-
   const targetFilePath = path.join(appDataDir, 'alert.mp3');
 
-  let sourceFilePath =   path.join(process.resourcesPath, 'assets/sounds/alert.mp3');
-    if (!app.isPackaged) {
-      // development
-      sourceFilePath =   path.join(__dirname, '../../assets/sounds/alert.mp3');
-    }
+  let sourceFilePath = path.join(process.resourcesPath, 'assets/sounds/alert.mp3');
+  if (!app.isPackaged) {
+    sourceFilePath = path.join(__dirname, '../../assets/sounds/alert.mp3');
+  }
 
   if (!fs.existsSync(targetFilePath)) {
     try {
+      fs.mkdirSync(appDataDir, { recursive: true });
       fs.copyFileSync(sourceFilePath, targetFilePath);
-      console.log('MP3 file copied to App Data directory:', targetFilePath);
     } catch (err) {
       console.error('Error copying MP3 file:', err);
     }
-  } else {
-    console.log('MP3 file already exists in App Data directory.');
   }
-}
+};
 
 const getAudioFilePath = () => {
   const defaultPath = path.join(app.getPath('userData'), 'alert.mp3');
   const customPath = path.join(app.getPath('userData'), 'custom-alert.mp3');
 
   return {
-    default: fs.existsSync(defaultPath) ? `file://${defaultPath}` : null,
-    custom: fs.existsSync(customPath) ? `file://${customPath}` : null,
+    default: fs.existsSync(defaultPath) ? pathToFileURL(defaultPath).href : null,
+    custom: fs.existsSync(customPath) ? pathToFileURL(customPath).href : null,
   };
 };
 
@@ -48,23 +44,25 @@ const uploadCustomAlertSoundFile = (fileData: Array<number>) => {
   const targetFilePath = path.join(appDataDir, 'custom-alert.mp3');
 
   try {
+    fs.mkdirSync(appDataDir, { recursive: true });
     const fileBuffer = Buffer.from(fileData);
     fs.writeFileSync(targetFilePath, fileBuffer);
-    console.log('Custom MP3 file successfully moved to:', targetFilePath);
     return targetFilePath;
   } catch (error) {
     console.error('uploadCustomAlertSoundFile custom MP3 file:', error);
-    throw new Error('Failed to move custom MP3 file.');
+    throw new Error('Failed to save custom MP3 file.');
   }
-}
+};
 
 export const registerAlertHandler = () => {
+  setupAlertSoundFile();
 
-  setupAlertSoundFile()
-
-  ipcMain.on("trigger-warning-alerts", (event, alertOptions) => {
+  ipcMain.on("trigger-warning-alerts", (_event, alertOptions) => {
     const mainWindow = getMainWindow();
-    if (mainWindow && alertOptions.bringToFrontEnabled) {
+    if (!mainWindow || mainWindow.isDestroyed() || !alertOptions) {
+      return;
+    }
+    if (alertOptions.bringToFrontEnabled) {
       const windowModeManager = new WindowModeManager('main-window');
       const windowMode = windowModeManager.getWindowMode();
       const shouldStayOnTop = windowMode === 'overlay' || windowMode === 'overlayTransparent';
@@ -73,19 +71,17 @@ export const registerAlertHandler = () => {
       mainWindow.setAlwaysOnTop(shouldStayOnTop);
       mainWindow.focus();
     }
-    if(mainWindow && alertOptions.flashWindowEnabled) {
+    if (alertOptions.flashWindowEnabled) {
       mainWindow.flashFrame(true);
     }
   });
 
   ipcMain.handle('get-alert-sound-file', async () => {
-    const audioFilePath = getAudioFilePath();
-    return audioFilePath;
+    return getAudioFilePath();
   });
 
-  ipcMain.handle('upload-custom-alert-sound', async (event, fileData) => {
-    const targetFilePath = uploadCustomAlertSoundFile(fileData);
-    return targetFilePath;
+  ipcMain.handle('upload-custom-alert-sound', async (_event, fileData) => {
+    return uploadCustomAlertSoundFile(fileData);
   });
 };
 
@@ -94,4 +90,4 @@ export const destroyAlertHandler = () => {
   ipcMain.removeAllListeners("trigger-warning-alerts");
   ipcMain.removeHandler('get-alert-sound-file');
   ipcMain.removeHandler('upload-custom-alert-sound');
-}
+};

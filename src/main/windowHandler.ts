@@ -52,13 +52,16 @@ export const registerWindowHandlers = () => {
 
   });
 
-  ipcMain.on('set-window-mode', (event, mode: 'overlay' | 'windowed') => {
-    windowModeManager.setWindowMode(mode);
+  ipcMain.on(
+    'set-window-mode',
+    (event, mode: 'overlay' | 'windowed' | 'overlayTransparent') => {
+      windowModeManager.setWindowMode(mode);
 
-    // in order to change window options we need to restart
-    app.relaunch();
-    app.exit();
-  });
+      // in order to change window options we need to restart
+      app.relaunch();
+      app.exit();
+    },
+  );
 
   ipcMain.handle('get-window-mode', () => {
     return windowModeManager.getWindowMode();

@@ -149,7 +149,11 @@ export async function getAuthToken(request: LoginAttemptRequest): Promise<
       Boolean(!resData?.authTicket?.token && resData?.region);
 
     if (needsRedirect) {
-      activeRegion = String(resData.region).toLowerCase().trim();
+      const redirectRegion = String(resData.region).toLowerCase().trim();
+      if (!VALID_REGIONS.has(redirectRegion)) {
+        return { error: 999999 };
+      }
+      activeRegion = redirectRegion;
       response = await axios({
         method: 'post',
         baseURL: getBaseUrl(activeRegion),
@@ -170,6 +174,11 @@ export async function getAuthToken(request: LoginAttemptRequest): Promise<
 
     const token = response.data?.data?.authTicket?.token;
     const accountId = response.data?.data?.user?.id;
+    if (!token || !accountId) {
+      return {
+        error: response.data?.status || 4,
+      };
+    }
     const finalRegion = resolveLoginRegion({
       responseRegion: response.data?.data?.region,
       token,
@@ -318,12 +327,15 @@ export async function getCGMData(
 
 export async function getConnection(
   request: GetGeneralRequest,
-): Promise<any | null> {
+): Promise<any | null | { error: string }> {
   try {
     const { connections } = await fetchConnectionsWithRedirect(request);
     return connections[0] ?? null;
   } catch (error: any) {
     console.log('Unable to getConnection: ', error);
+    if (error?.response?.status === 401) {
+      return { error: 'UNAUTHORIZED' };
+    }
   }
 
   return null;

@@ -29,7 +29,6 @@ export interface LiveSnapshot {
   timestampMs: number;
   syncedAtMs: number | null;
   patientName: string;
-  totalReadings: number;
   syncWarning?: string | null;
 }
 
@@ -46,7 +45,6 @@ export interface DoctorReportInput {
   generatedAtMs?: number;
   liveSnapshot?: LiveSnapshot | null;
   interactiveControls?: {
-    secretKey?: string;
     lastSyncMs?: number | null;
     lastError?: string | null;
     tzIsDefault?: boolean;
@@ -117,7 +115,7 @@ export function normalizeTimeZone(tz?: string | null): string {
 }
 
 export function normalizeUnit(unit?: string | null): GlucoseUnit {
-  return unit === 'mmol/L' ? 'mmol/L' : 'mg/dL';
+  return (unit || '').trim().toLowerCase() === 'mmol/l' ? 'mmol/L' : 'mg/dL';
 }
 
 export function formatGlucose(mgdl: number, unit: GlucoseUnit): string {
@@ -134,18 +132,45 @@ export function formatSecondaryGlucose(mgdl: number, unit: GlucoseUnit): string 
   return `${(mgdl / 18.0182).toFixed(1)} mmol/L`;
 }
 
-function formatBandBelowMax(mgdl: number, unit: GlucoseUnit): string {
+function formatBandBelowMax(
+  mgdl: number,
+  unit: GlucoseUnit,
+  minFloorMgdl?: number,
+): string {
   if (unit === 'mmol/L') {
-    return Math.max(0, Number(formatGlucose(mgdl, 'mmol/L')) - 0.1).toFixed(1);
+    const upper = Math.max(0, Number(formatGlucose(mgdl, 'mmol/L')) - 0.1);
+    const floor =
+      minFloorMgdl !== undefined
+        ? Number(formatGlucose(minFloorMgdl, 'mmol/L'))
+        : 0;
+    return Math.max(floor, upper).toFixed(1);
   }
-  return String(Math.round(mgdl) - 1);
+  const upper = Math.round(mgdl) - 1;
+  const floor = minFloorMgdl !== undefined ? Math.round(minFloorMgdl) : 0;
+  return String(Math.max(floor, upper));
 }
 
-function formatBandAboveMin(mgdl: number, unit: GlucoseUnit): string {
+function formatBandAboveMin(
+  mgdl: number,
+  unit: GlucoseUnit,
+  maxCeilMgdl?: number,
+): string {
   if (unit === 'mmol/L') {
-    return (Number(formatGlucose(mgdl, 'mmol/L')) + 0.1).toFixed(1);
+    const lower = Number(formatGlucose(mgdl, 'mmol/L')) + 0.1;
+    const ceil =
+      maxCeilMgdl !== undefined
+        ? Number(formatGlucose(maxCeilMgdl, 'mmol/L'))
+        : Infinity;
+    return Math.min(ceil, lower).toFixed(1);
   }
-  return String(Math.round(mgdl) + 1);
+  const lower = Math.round(mgdl) + 1;
+  const ceil =
+    maxCeilMgdl !== undefined ? Math.round(maxCeilMgdl) : Infinity;
+  return String(Math.min(ceil, lower));
+}
+
+function ltr(innerHtml: string): string {
+  return `<bdi dir="ltr">${innerHtml}</bdi>`;
 }
 
 export function getTrendMeta(
@@ -297,6 +322,8 @@ export function createZonedResolver(
   };
 }
 
+const BIDI_CONTROLS_RX = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
 export function formatZonedDate(
   tsMs: number,
   timeZone: string,
@@ -308,7 +335,7 @@ export function formatZonedDate(
     month: '2-digit',
     day: '2-digit',
   });
-  return fmt.format(new Date(tsMs));
+  return fmt.format(new Date(tsMs)).replace(BIDI_CONTROLS_RX, '');
 }
 
 export function formatZonedDateWithDay(
@@ -328,7 +355,7 @@ export function formatZonedDateWithDay(
       weekday: longDay ? 'long' : 'short',
     },
   );
-  return fmt.format(new Date(tsMs));
+  return fmt.format(new Date(tsMs)).replace(BIDI_CONTROLS_RX, '');
 }
 
 export function formatZonedTime(
@@ -342,7 +369,7 @@ export function formatZonedTime(
     minute: '2-digit',
     hourCycle: 'h23',
   });
-  return fmt.format(new Date(tsMs));
+  return fmt.format(new Date(tsMs)).replace(BIDI_CONTROLS_RX, '');
 }
 
 export function formatZonedDateTime(
@@ -438,6 +465,7 @@ export function computeTimeWeightedStats(
   t: ReportThresholds,
   fromMs: number,
   toMs: number,
+  precomputedWeights?: number[],
 ): TimeWeightedStats {
   const count = sorted.length;
   if (count === 0) {
@@ -468,7 +496,10 @@ export function computeTimeWeightedStats(
     };
   }
 
-  const weights = computeVoronoiWeights(sorted);
+  const weights =
+    precomputedWeights && precomputedWeights.length === count
+      ? precomputedWeights
+      : computeVoronoiWeights(sorted);
   let totalWeightMs = 0;
   let weightedSum = 0;
   let minReading: ReportReading | null = null;
@@ -568,10 +599,18 @@ function getStatusInfo(
   t: ReportThresholds,
   unit: GlucoseUnit,
   s: ReportLocaleStrings,
-): { label: string; bg: string; border: string; text: string; pillBg: string } {
+): {
+  labelText: string;
+  rangeExpr: string;
+  bg: string;
+  border: string;
+  text: string;
+  pillBg: string;
+} {
   if (val < t.urgentLow) {
     return {
-      label: `${s.liveStatusUrgentLow} (<${formatGlucose(t.urgentLow, unit)})`,
+      labelText: s.liveStatusUrgentLow,
+      rangeExpr: `<${formatGlucose(t.urgentLow, unit)}`,
       bg: '#fef2f2',
       border: '#dc2626',
       text: '#991b1b',
@@ -580,7 +619,8 @@ function getStatusInfo(
   }
   if (val < t.targetLow) {
     return {
-      label: `${s.liveStatusLow} (<${formatGlucose(t.targetLow, unit)})`,
+      labelText: s.liveStatusLow,
+      rangeExpr: `<${formatGlucose(t.targetLow, unit)}`,
       bg: '#fff1f2',
       border: '#ef4444',
       text: '#b91c1c',
@@ -589,7 +629,8 @@ function getStatusInfo(
   }
   if (val > t.urgentHigh) {
     return {
-      label: `${s.liveStatusUrgentHigh} (>${formatGlucose(t.urgentHigh, unit)})`,
+      labelText: s.liveStatusUrgentHigh,
+      rangeExpr: `>${formatGlucose(t.urgentHigh, unit)}`,
       bg: '#fff7ed',
       border: '#ea580c',
       text: '#9a3412',
@@ -598,7 +639,8 @@ function getStatusInfo(
   }
   if (val > t.targetHigh) {
     return {
-      label: `${s.liveStatusHigh} (>${formatGlucose(t.targetHigh, unit)})`,
+      labelText: s.liveStatusHigh,
+      rangeExpr: `>${formatGlucose(t.targetHigh, unit)}`,
       bg: '#fffbeb',
       border: '#d97706',
       text: '#92400e',
@@ -606,7 +648,8 @@ function getStatusInfo(
     };
   }
   return {
-    label: `${s.liveStatusNormal} (${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)})`,
+    labelText: s.liveStatusNormal,
+    rangeExpr: `${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)}`,
     bg: '#f0fdf4',
     border: '#16a34a',
     text: '#166534',
@@ -614,9 +657,9 @@ function getStatusInfo(
   };
 }
 
-type EpisodeCode = 'ulow' | 'low' | 'high' | 'uhigh';
+export type EpisodeCode = 'ulow' | 'low' | 'high' | 'uhigh';
 
-interface AlertEpisode {
+export interface AlertEpisode {
   code: EpisodeCode;
   label: string;
   badgeClass: string;
@@ -636,7 +679,7 @@ function classifyCode(v: number, t: ReportThresholds): EpisodeCode | null {
   return null;
 }
 
-function extractEpisodes(
+export function extractEpisodes(
   readings: ReportReading[],
   zoned: ZonedParts[],
   t: ReportThresholds,
@@ -676,7 +719,7 @@ function extractEpisodes(
 
     if (
       current &&
-      current.code === code &&
+      current.isLow === isLow &&
       r.timestampMs - current.endMs <= MAX_GAP_MS
     ) {
       current.endMs = r.timestampMs;
@@ -685,6 +728,14 @@ function extractEpisodes(
       current.extremeVal = isLow
         ? Math.min(current.extremeVal, r.valueMgDl)
         : Math.max(current.extremeVal, r.valueMgDl);
+      if (
+        (isLow && code === 'ulow' && current.code !== 'ulow') ||
+        (!isLow && code === 'uhigh' && current.code !== 'uhigh')
+      ) {
+        current.code = code;
+        current.label = labelMap[code];
+        current.badgeClass = badgeMap[code];
+      }
     } else {
       if (current) episodes.push(current);
       current = {
@@ -707,7 +758,9 @@ function extractEpisodes(
 function buildAgpSvg(
   readings: ReportReading[],
   zoned: ZonedParts[],
-  dayCount: number,
+  crossDaySlots: number[][],
+  useMultiDayAgp: boolean,
+  maxObservedReading: number,
   t: ReportThresholds,
   unit: GlucoseUnit,
   s: ReportLocaleStrings,
@@ -721,10 +774,7 @@ function buildAgpSvg(
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  let maxObserved = t.urgentHigh + 20;
-  for (let i = 0; i < readings.length; i++) {
-    if (readings[i].valueMgDl > maxObserved) maxObserved = readings[i].valueMgDl;
-  }
+  const maxObserved = Math.max(t.urgentHigh + 20, maxObservedReading);
   const yMin = 30;
   const yMax = Math.max(340, Math.ceil(maxObserved / 20) * 20);
   const yOf = (val: number) =>
@@ -783,21 +833,32 @@ function buildAgpSvg(
   }
 
   let dataLayers = '';
-  const isSingleDay = dayCount <= 1;
 
-  if (isSingleDay) {
+  if (!useMultiDayAgp) {
     const pts = readings.map((r, idx) => {
       const zp = zoned[idx];
       const m = zp.hour * 60 + zp.minute;
-      return { x: xOfMinute(m), y: yOf(r.valueMgDl), v: r.valueMgDl, ts: r.timestampMs };
+      return {
+        x: xOfMinute(m),
+        y: yOf(r.valueMgDl),
+        v: r.valueMgDl,
+        ts: r.timestampMs,
+        minuteOfDay: m,
+      };
     });
 
     const segments: typeof pts[] = [];
     let seg: typeof pts = [];
     for (const p of pts) {
-      if (seg.length > 0 && p.ts - seg[seg.length - 1].ts > 45 * 60_000) {
-        segments.push(seg);
-        seg = [];
+      if (seg.length > 0) {
+        const prev = seg[seg.length - 1];
+        if (
+          p.ts - prev.ts > 45 * 60_000 ||
+          p.minuteOfDay < prev.minuteOfDay
+        ) {
+          segments.push(seg);
+          seg = [];
+        }
       }
       seg.push(p);
     }
@@ -828,29 +889,6 @@ function buildAgpSvg(
 
     dataLayers = `${lines}${dots}`;
   } else {
-    const daySlotMap = new Map<string, number[][]>();
-    for (let i = 0; i < readings.length; i++) {
-      const r = readings[i];
-      const zp = zoned[i];
-      let slots = daySlotMap.get(zp.dayKey);
-      if (!slots) {
-        slots = Array.from({ length: 48 }, () => []);
-        daySlotMap.set(zp.dayKey, slots);
-      }
-      const slot = zp.hour * 2 + (zp.minute >= 30 ? 1 : 0);
-      slots[slot].push(r.valueMgDl);
-    }
-
-    const crossDaySlots: number[][] = Array.from({ length: 48 }, () => []);
-    for (const slots of daySlotMap.values()) {
-      for (let i = 0; i < 48; i++) {
-        if (slots[i].length > 0) {
-          const avg = slots[i].reduce((sum, v) => sum + v, 0) / slots[i].length;
-          crossDaySlots[i].push(avg);
-        }
-      }
-    }
-
     type AgpPt = {
       slot: number;
       x: number;
@@ -990,7 +1028,7 @@ function buildDailyMiniCurveSvg(
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const yMin = 35;
-  let yMax = 320;
+  let yMax = Math.max(320, Math.ceil((t.targetHigh + 20) / 20) * 20);
   for (let i = 0; i < dayReadings.length; i++) {
     const ceilVal = Math.ceil(dayReadings[i].r.valueMgDl / 20) * 20;
     if (ceilVal > yMax) yMax = ceilVal;
@@ -1007,12 +1045,15 @@ function buildDailyMiniCurveSvg(
   const segments: ZonedReading[][] = [];
   let seg: ZonedReading[] = [];
   for (const item of dayReadings) {
-    if (
-      seg.length > 0 &&
-      item.r.timestampMs - seg[seg.length - 1].r.timestampMs > 45 * 60_000
-    ) {
-      segments.push(seg);
-      seg = [];
+    if (seg.length > 0) {
+      const prev = seg[seg.length - 1];
+      if (
+        item.r.timestampMs - prev.r.timestampMs > 45 * 60_000 ||
+        item.minuteOfDay < prev.minuteOfDay
+      ) {
+        segments.push(seg);
+        seg = [];
+      }
     }
     seg.push(item);
   }
@@ -1093,9 +1134,12 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   }
 
   const weights = computeVoronoiWeights(sorted);
-  const stats = computeTimeWeightedStats(sorted, t, fromMs, toMs);
+  const stats = computeTimeWeightedStats(sorted, t, fromMs, toMs, weights);
   const resolveZoned = createZonedResolver(timeZone);
   const zonedParts = new Array<ZonedParts>(sorted.length);
+  const newestTs =
+    sorted.length > 0 ? sorted[sorted.length - 1].timestampMs : toMs;
+  const miniCurveCutoffMs = newestTs - 15 * 86400_000;
 
   interface DayBucket {
     dayKey: string;
@@ -1103,6 +1147,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     fullDateLabel: string;
     slotSum: number[];
     slotW: number[];
+    agpSum: Float64Array;
+    agpCnt: Uint16Array;
     allSum: number;
     allW: number;
     inRangeW: number;
@@ -1137,6 +1183,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         fullDateLabel: formatZonedDateWithDay(r.timestampMs, timeZone, s.bcp47, true),
         slotSum: [0, 0, 0, 0, 0, 0, 0],
         slotW: [0, 0, 0, 0, 0, 0, 0],
+        agpSum: new Float64Array(48),
+        agpCnt: new Uint16Array(48),
         allSum: 0,
         allW: 0,
         inRangeW: 0,
@@ -1157,11 +1205,28 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     globalSlotSum[slotIdx] += vw;
     globalSlotW[slotIdx] += w;
 
+    const agpSlot = hr * 2 + (zp.minute >= 30 ? 1 : 0);
+    b.agpSum[agpSlot] += v;
+    b.agpCnt[agpSlot] += 1;
+
     b.allSum += vw;
     b.allW += w;
     const inTarget = v >= t.targetLow && v <= t.targetHigh;
     if (inTarget) b.inRangeW += w;
-    b.zonedReadings.push({ r, minuteOfDay: hr * 60 + zp.minute });
+
+    if (r.timestampMs >= miniCurveCutoffMs) {
+      const zr = b.zonedReadings;
+      const last = zr.length > 0 ? zr[zr.length - 1] : null;
+      if (
+        !last ||
+        r.timestampMs - last.r.timestampMs >= 5 * 60_000 ||
+        Math.abs(v - last.r.valueMgDl) >= 15 ||
+        (v < t.urgentLow && last.r.valueMgDl >= t.urgentLow) ||
+        (v > t.urgentHigh && last.r.valueMgDl <= t.urgentHigh)
+      ) {
+        zr.push({ r, minuteOfDay: hr * 60 + zp.minute });
+      }
+    }
 
     if (hr >= 0 && hr < 6) {
       nightW += w;
@@ -1177,6 +1242,20 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   const dailyRows = Array.from(dayMap.values()).sort((a, b) =>
     b.dayKey.localeCompare(a.dayKey),
   );
+
+  const crossDaySlots: number[][] = Array.from({ length: 48 }, () => []);
+  let hasMultiDayOverlap = false;
+  for (const b of dayMap.values()) {
+    for (let i = 0; i < 48; i++) {
+      const cnt = b.agpCnt[i];
+      if (cnt > 0) {
+        const arr = crossDaySlots[i];
+        arr.push(b.agpSum[i] / cnt);
+        if (arr.length >= 2) hasMultiDayOverlap = true;
+      }
+    }
+  }
+  const useMultiDayAgp = dailyRows.length > 1 && hasMultiDayOverlap;
 
   const slotAvgs = s.slots
     .map((label, idx) => ({
@@ -1204,24 +1283,33 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     0,
   );
 
-  const agpSvg = buildAgpSvg(sorted, zonedParts, dailyRows.length, t, unit, s);
+  const agpSvg = buildAgpSvg(
+    sorted,
+    zonedParts,
+    crossDaySlots,
+    useMultiDayAgp,
+    stats.maxReading ? stats.maxReading.valueMgDl : 0,
+    t,
+    unit,
+    s,
+  );
   const live = input.liveSnapshot ?? null;
   const liveTrend = live ? getTrendMeta(live.trendArrow, s.langCode) : null;
   const liveStatus = live ? getStatusInfo(live.valueMgDl, t, unit, s) : null;
 
-  const formatDelta = (deltaMgDl: number, mins: number): string => {
+  const formatDeltaHtml = (deltaMgDl: number, mins: number): string => {
     const sign = deltaMgDl > 0 ? '+' : deltaMgDl < 0 ? '-' : '';
     const mag =
       unit === 'mmol/L'
         ? (Math.abs(deltaMgDl) / 18.0182).toFixed(1)
         : String(Math.abs(Math.round(deltaMgDl)));
-    return `${sign}${mag} ${unit} (${s.liveDeltaPrefix} ${mins} ${s.minShort})`;
+    return `${ltr(`${sign}${mag} ${unit}`)} (${escapeHtml(s.liveDeltaPrefix)} ${mins} ${escapeHtml(s.minShort)})`;
   };
 
-  const liveDeltaText =
+  const liveDeltaHtml =
     live && live.deltaMgDl !== null
-      ? formatDelta(live.deltaMgDl, live.deltaMinutes ?? 1)
-      : s.liveDeltaPending;
+      ? formatDeltaHtml(live.deltaMgDl, live.deltaMinutes ?? 1)
+      : escapeHtml(s.liveDeltaPending);
 
   const pageTitle = live && liveTrend
     ? `${formatGlucose(live.valueMgDl, unit)} ${liveTrend.symbol} ${unit} | ${s.titlePrefix}`
@@ -1235,7 +1323,6 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     timeZone,
     tzIsDefault: Boolean(input.interactiveControls?.tzIsDefault),
     liveTimestampMs: live ? live.timestampMs : null,
-    initialTotalReadings: live ? live.totalReadings : stats.count,
     strings: {
       titlePrefix: s.titlePrefix,
       liveKicker: s.liveKicker,
@@ -1265,6 +1352,10 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     },
   });
 
+  const daysOptions = [7, 14, 30, 90].includes(days)
+    ? [7, 14, 30, 90]
+    : [...new Set([7, 14, 30, 90, days])].sort((a, b) => a - b);
+
   const liveHeroHtml = input.interactiveControls
     ? `
     <div id="liveHero" class="no-print live-hero" style="background:${liveStatus ? liveStatus.bg : '#f8fafc'};border-color:${liveStatus ? liveStatus.border : '#cbd5e1'};">
@@ -1272,10 +1363,10 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         <div class="live-kicker">
           <span id="livePulse" class="pulse-dot" style="background:${liveStatus ? liveStatus.pillBg : '#64748b'};"></span>
           <span id="liveBadgeText">${escapeHtml(s.liveKicker)}</span>
-          <span id="liveAgeBadge" class="age-chip">${live ? escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47)) : escapeHtml(s.liveWaiting)}</span>
+          <span id="liveAgeBadge" class="age-chip">${live ? ltr(escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47))) : escapeHtml(s.liveWaiting)}</span>
         </div>
         <div class="live-main-row">
-          <div class="live-value-wrap">
+          <div class="live-value-wrap" dir="ltr">
             <span id="liveValue" class="live-value" style="color:${liveStatus ? liveStatus.text : '#0f172a'};">${live ? formatGlucose(live.valueMgDl, unit) : '—'}</span>
             <span class="live-unit">${unit}</span>
             <span id="liveMmol" class="live-mmol">${live ? `(${formatSecondaryGlucose(live.valueMgDl, unit)})` : ''}</span>
@@ -1284,17 +1375,17 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             <span id="liveArrow" class="live-arrow" style="background:${liveStatus ? liveStatus.pillBg : '#64748b'};">${liveTrend ? liveTrend.symbol : '→'}</span>
             <div>
               <div id="liveTrendLabel" class="live-trend-label">${liveTrend ? escapeHtml(liveTrend.label) : escapeHtml(s.liveWaiting)}</div>
-              <div id="liveDelta" class="live-delta"><bdi>${escapeHtml(liveDeltaText)}</bdi></div>
+              <div id="liveDelta" class="live-delta">${liveDeltaHtml}</div>
             </div>
           </div>
         </div>
       </div>
       <div class="live-right">
         <div id="liveStatusPill" class="live-status-pill" style="background:${liveStatus ? liveStatus.pillBg : '#64748b'};">
-          ${liveStatus ? escapeHtml(liveStatus.label) : escapeHtml(s.liveNoData)}
+          ${liveStatus ? `${escapeHtml(liveStatus.labelText)} (${ltr(escapeHtml(liveStatus.rangeExpr))})` : escapeHtml(s.liveNoData)}
         </div>
         <div class="live-meta-line">
-          <span>${escapeHtml(s.liveLastReading)}: <strong id="liveTimeExact">${live ? escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47)) : '—'}</strong></span>
+          <span>${escapeHtml(s.liveLastReading)}: <strong id="liveTimeExact">${live ? ltr(escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47))) : '—'}</strong></span>
           <span id="liveRelative"></span>
         </div>
         <div class="live-controls">
@@ -1319,7 +1410,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           <label>${escapeHtml(s.toolbarPatient)}: <input id="inPatient" type="text" value="${escapeHtml(displayPatient)}" style="width:115px" onkeydown="if(event.key==='Enter')reloadReport()"></label>
           <label>${escapeHtml(s.toolbarPeriod)}:
             <select id="daysSel" onchange="reloadReport()">
-              ${[7, 14, 30, 90]
+              ${daysOptions
                 .map(
                   (d) =>
                     `<option value="${d}" ${days === d ? 'selected' : ''}>${escapeHtml(s.toolbarLastDays.replace('{{n}}', String(d)))}</option>`,
@@ -1374,8 +1465,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           }
         } catch {}
       }
+      const initialLiveTimestampMs = CFG.liveTimestampMs;
       let liveTimestampMs = CFG.liveTimestampMs;
-      let initialTotalReadings = CFG.initialTotalReadings;
       let autoLiveEnabled = true;
       let secondsLeft = 60;
       let lastLiveFetchMs = Date.now();
@@ -1397,21 +1488,27 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       function formatZoned(tsMs) {
         try {
           const d = new Date(tsMs);
-          const datePart = new Intl.DateTimeFormat(CFG.bcp47, { timeZone: CFG.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-          const timePart = new Intl.DateTimeFormat(CFG.bcp47, { timeZone: CFG.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+          const datePart = new Intl.DateTimeFormat(CFG.bcp47, { timeZone: CFG.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+          const timePart = new Intl.DateTimeFormat(CFG.bcp47, { timeZone: CFG.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
           return datePart + ' ' + timePart;
         } catch {
           return new Date(tsMs).toLocaleString();
         }
       }
+      function makeLtrBdi(text) {
+        const el = document.createElement('bdi');
+        el.dir = 'ltr';
+        el.textContent = text;
+        return el;
+      }
       function getLiveColors(val) {
         const th = CFG.thresholds;
         const st = CFG.strings;
-        if (val < th.urgentLow) return { label: st.liveStatusUrgentLow + ' (<' + fmtVal(th.urgentLow) + ')', bg: '#fef2f2', border: '#dc2626', text: '#991b1b', pill: '#dc2626' };
-        if (val < th.targetLow) return { label: st.liveStatusLow + ' (<' + fmtVal(th.targetLow) + ')', bg: '#fff1f2', border: '#ef4444', text: '#b91c1c', pill: '#ef4444' };
-        if (val > th.urgentHigh) return { label: st.liveStatusUrgentHigh + ' (>' + fmtVal(th.urgentHigh) + ')', bg: '#fff7ed', border: '#ea580c', text: '#9a3412', pill: '#ea580c' };
-        if (val > th.targetHigh) return { label: st.liveStatusHigh + ' (>' + fmtVal(th.targetHigh) + ')', bg: '#fffbeb', border: '#d97706', text: '#92400e', pill: '#d97706' };
-        return { label: st.liveStatusNormal + ' (' + fmtVal(th.targetLow) + '–' + fmtVal(th.targetHigh) + ')', bg: '#f0fdf4', border: '#16a34a', text: '#166534', pill: '#16a34a' };
+        if (val < th.urgentLow) return { labelText: st.liveStatusUrgentLow, rangeExpr: '<' + fmtVal(th.urgentLow), bg: '#fef2f2', border: '#dc2626', text: '#991b1b', pill: '#dc2626' };
+        if (val < th.targetLow) return { labelText: st.liveStatusLow, rangeExpr: '<' + fmtVal(th.targetLow), bg: '#fff1f2', border: '#ef4444', text: '#b91c1c', pill: '#ef4444' };
+        if (val > th.urgentHigh) return { labelText: st.liveStatusUrgentHigh, rangeExpr: '>' + fmtVal(th.urgentHigh), bg: '#fff7ed', border: '#ea580c', text: '#9a3412', pill: '#ea580c' };
+        if (val > th.targetHigh) return { labelText: st.liveStatusHigh, rangeExpr: '>' + fmtVal(th.targetHigh), bg: '#fffbeb', border: '#d97706', text: '#92400e', pill: '#d97706' };
+        return { labelText: st.liveStatusNormal, rangeExpr: fmtVal(th.targetLow) + '–' + fmtVal(th.targetHigh), bg: '#f0fdf4', border: '#16a34a', text: '#166534', pill: '#16a34a' };
       }
       function updateRelativeClock() {
         const relEl = document.getElementById('liveRelative');
@@ -1446,8 +1543,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         try {
           const url = withKey('/api/live?lang=' + encodeURIComponent(CFG.lang) + '&tz=' + encodeURIComponent(CFG.timeZone) + (force ? '&force=1' : ''));
           const res = await fetch(url, { cache: 'no-store' });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
           if (data && data.ok && typeof data.valueMgDl === 'number') {
             lastLiveFetchMs = Date.now();
             secondsLeft = 60;
@@ -1471,18 +1568,32 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
               if (data.deltaMgDl !== null && data.deltaMgDl !== undefined) {
                 const sign = data.deltaMgDl > 0 ? '+' : data.deltaMgDl < 0 ? '-' : '';
                 const mag = CFG.unit === 'mmol/L' ? (Math.abs(data.deltaMgDl) / 18.0182).toFixed(1) : String(Math.abs(Math.round(data.deltaMgDl)));
-                deltaEl.textContent = sign + mag + ' ' + CFG.unit + ' (' + st.liveDeltaPrefix + ' ' + (data.deltaMinutes || 1) + ' ' + st.minShort + ')';
+                deltaEl.replaceChildren(
+                  makeLtrBdi(sign + mag + ' ' + CFG.unit),
+                  document.createTextNode(' (' + st.liveDeltaPrefix + ' ' + (data.deltaMinutes || 1) + ' ' + st.minShort + ')'),
+                );
               } else {
                 deltaEl.textContent = st.liveDeltaPending;
               }
             }
             const pill = document.getElementById('liveStatusPill');
-            if (pill) { pill.textContent = c.label; pill.style.background = c.pill; }
+            if (pill) {
+              pill.replaceChildren(
+                document.createTextNode(c.labelText + ' ('),
+                makeLtrBdi(c.rangeExpr),
+                document.createTextNode(')'),
+              );
+              pill.style.background = c.pill;
+            }
             const exact = document.getElementById('liveTimeExact');
-            if (exact) exact.textContent = formatZoned(data.timestampMs);
+            if (exact) exact.replaceChildren(makeLtrBdi(formatZoned(data.timestampMs)));
             const printLatest = document.getElementById('printLatestVal');
             if (printLatest) {
-              printLatest.textContent = fmtVal(data.valueMgDl) + ' ' + CFG.unit + ' ' + (data.trendSymbol || '→') + ' (' + localizedTrend + ') — ' + formatZoned(data.timestampMs);
+              printLatest.replaceChildren(
+                makeLtrBdi(fmtVal(data.valueMgDl) + ' ' + CFG.unit + ' ' + (data.trendSymbol || '→')),
+                document.createTextNode(' (' + localizedTrend + ') — '),
+                makeLtrBdi(formatZoned(data.timestampMs)),
+              );
             }
             document.title = fmtVal(data.valueMgDl) + ' ' + (data.trendSymbol || '→') + ' ' + CFG.unit + ' | ' + st.titlePrefix;
 
@@ -1491,7 +1602,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
               if (data.syncWarning) { warnEl.style.display = 'block'; warnEl.textContent = data.syncWarning; }
               else { warnEl.style.display = 'none'; }
             }
-            if (typeof data.totalReadings === 'number' && data.totalReadings > initialTotalReadings) {
+            if (
+              typeof data.timestampMs === 'number' &&
+              ((initialLiveTimestampMs !== null && data.timestampMs > initialLiveTimestampMs) ||
+                (initialLiveTimestampMs === null && data.timestampMs > 0))
+            ) {
               const notice = document.getElementById('newDataNotice');
               if (notice) notice.style.display = 'block';
             }
@@ -1548,6 +1663,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         u.searchParams.set('uhigh', document.getElementById('inUHigh').value);
         const p = document.getElementById('inPatient').value.trim();
         if (p) u.searchParams.set('patient', p);
+        else u.searchParams.delete('patient');
         window.location.href = u.toString();
       }
       async function saveDefaultSettings(btn) {
@@ -1776,7 +1892,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .cv-ok { background: #dcfce7; color: #166534; }
   .cv-warn { background: #fef3c7; color: #92400e; }
 
-  .section { margin-bottom: 13px; page-break-inside: avoid; }
+  .section { margin-bottom: 13px; page-break-inside: avoid; break-inside: avoid; }
   .section-title {
     font-size: 12px; font-weight: 700; color: #1e3a8a;
     border-inline-start: 3.5px solid #2563eb; padding-inline-start: 8px; margin: 0 0 6px 0;
@@ -1809,7 +1925,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .agp-line-swatch { display: inline-block; width: 14px; height: 3px; background: #1e3a8a; vertical-align: middle; margin-inline-end: 4px; }
 
   .daily-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .daily-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #ffffff; page-break-inside: avoid; }
+  .daily-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #ffffff; page-break-inside: avoid; break-inside: avoid; }
   .daily-card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font-size: 9.8px; }
   .daily-card-head strong { color: #0f172a; font-size: 10.2px; }
   .daily-card-head span { color: #475569; }
@@ -1836,12 +1952,12 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .badge-high { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
   .badge-uhigh { background: #ea580c; color: #fff; }
 
-  .doctor-notes { border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 10px; margin-top: 8px; page-break-inside: avoid; }
+  .doctor-notes { border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 10px; margin-top: 8px; page-break-inside: avoid; break-inside: avoid; }
   .doctor-notes .dn-title { font-size: 10px; font-weight: 700; color: #1e3a8a; margin-bottom: 3px; }
   .doctor-notes .dn-line { border-bottom: 1px dotted #cbd5e1; height: 15px; }
 
   .empty-note { padding: 18px; border: 1px dashed #94a3b8; border-radius: 6px; text-align: center; color: #475569; background: #f8fafc; }
-  .footer-note { margin-top: 8px; font-size: 8.6px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; line-height: 1.38; page-break-inside: avoid; }
+  .footer-note { margin-top: 8px; font-size: 8.6px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; line-height: 1.38; page-break-inside: avoid; break-inside: avoid; }
   @media screen and (max-width: 680px) {
     .container { padding: 10px 10px 18px; max-width: 100%; overflow-x: hidden; }
     .live-hero { padding: 12px; gap: 10px; }
@@ -1864,9 +1980,9 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     .no-print { display: none !important; }
     .container { padding: 0; max-width: 100%; }
     .table-wrap { overflow: visible; }
-    .page-break-allow { page-break-inside: auto; }
-    .page-break-before { page-break-before: always; }
-    tr { page-break-inside: avoid; }
+    .page-break-allow { page-break-inside: auto; break-inside: auto; }
+    .page-break-before { page-break-before: always; break-before: page; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
   }
 </style>
 </head>
@@ -1880,19 +1996,19 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <h1>${escapeHtml(s.reportTitle)}</h1>
       <div class="sub">
         <strong>${escapeHtml(s.patientLabel)}:</strong> ${escapeHtml(displayPatient)}
-        | <strong>${escapeHtml(s.periodLabel)}:</strong> ${escapeHtml(formatZonedDate(fromMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedDate(toMs, timeZone, s.bcp47))} (${days} ${escapeHtml(s.daysUnit)})
-        | <strong>${escapeHtml(s.targetLabel)}:</strong> ${escapeHtml(targetRangeFormatted)}
+        | <strong>${escapeHtml(s.periodLabel)}:</strong> ${ltr(`${escapeHtml(formatZonedDate(fromMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedDate(toMs, timeZone, s.bcp47))}`)} (${days} ${escapeHtml(s.daysUnit)})
+        | <strong>${escapeHtml(s.targetLabel)}:</strong> ${ltr(escapeHtml(targetRangeFormatted))}
       </div>
       ${
         live && liveTrend
-          ? `<div class="print-latest-bar"><strong>${escapeHtml(s.latestReadingLabel)}:</strong> <span id="printLatestVal">${formatGlucose(live.valueMgDl, unit)} ${unit} ${liveTrend.symbol} (${escapeHtml(liveTrend.label)}) — ${escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47))}</span></div>`
+          ? `<div class="print-latest-bar"><strong>${escapeHtml(s.latestReadingLabel)}:</strong> <span id="printLatestVal">${ltr(`${formatGlucose(live.valueMgDl, unit)} ${unit} ${liveTrend.symbol}`)} (${escapeHtml(liveTrend.label)}) — ${ltr(escapeHtml(formatZonedDateTime(live.timestampMs, timeZone, s.bcp47)))}</span></div>`
           : ''
       }
     </div>
     <div class="right">
-      <div><strong>${escapeHtml(s.generatedLabel)}:</strong> ${escapeHtml(formatZonedDateTime(generatedAt, timeZone, s.bcp47))}</div>
+      <div><strong>${escapeHtml(s.generatedLabel)}:</strong> ${ltr(escapeHtml(formatZonedDateTime(generatedAt, timeZone, s.bcp47)))}</div>
       <div><strong>${escapeHtml(s.coverageLabel)}:</strong> ${escapeHtml(coverageText)}</div>
-      <div><strong>${escapeHtml(s.timezoneLabel)}:</strong> ${escapeHtml(timeZone)}</div>
+      <div><strong>${escapeHtml(s.timezoneLabel)}:</strong> ${ltr(escapeHtml(timeZone))}</div>
     </div>
   </div>
 
@@ -1903,28 +2019,28 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   <div class="cards">
     <div class="card">
       <div class="label">${escapeHtml(s.avgGlucose)}</div>
-      <div class="val">${formatGlucose(stats.mean, unit)} ${unit}</div>
-      <div class="hint">≈ ${formatSecondaryGlucose(stats.mean, unit)} (${escapeHtml(s.timeWeightedHint)})</div>
+      <div class="val">${ltr(`${formatGlucose(stats.mean, unit)} ${unit}`)}</div>
+      <div class="hint">${ltr(`≈ ${formatSecondaryGlucose(stats.mean, unit)}`)} (${escapeHtml(s.timeWeightedHint)})</div>
     </div>
     <div class="card">
       <div class="label">${escapeHtml(s.estimatedA1c)}</div>
-      <div class="val">${stats.gmi.toFixed(1)}% <span style="font-size:10px;font-weight:600;color:#475569;">(${stats.gmiMmolMol} mmol/mol)</span></div>
+      <div class="val">${ltr(`${stats.gmi.toFixed(1)}%`)} <span style="font-size:10px;font-weight:600;color:#475569;">(${ltr(`${stats.gmiMmolMol} mmol/mol`)})</span></div>
       <div class="hint">${stats.observedDays < 14 ? `${stats.observedDays.toFixed(1)} ${escapeHtml(s.gmiShortDataHint)}` : escapeHtml(s.gmiStandardHint)}</div>
     </div>
     <div class="card">
       <div class="label">${escapeHtml(s.variabilityCv)}</div>
-      <div class="val">${stats.cv.toFixed(1)}%<span class="cv-pill ${stats.isStableCv ? 'cv-ok' : 'cv-warn'}">${escapeHtml(stats.isStableCv ? s.cvStable : s.cvVariable)}</span></div>
-      <div class="hint">${escapeHtml(s.sdHint)}: ±${formatGlucose(stats.sd, unit)} ${unit} (≤36%)</div>
+      <div class="val">${ltr(`${stats.cv.toFixed(1)}%`)}<span class="cv-pill ${stats.isStableCv ? 'cv-ok' : 'cv-warn'}">${escapeHtml(stats.isStableCv ? s.cvStable : s.cvVariable)}</span></div>
+      <div class="hint">${escapeHtml(s.sdHint)}: ${ltr(`±${formatGlucose(stats.sd, unit)} ${unit}`)} (${ltr('≤36%')})</div>
     </div>
     <div class="card">
       <div class="label">${escapeHtml(s.lowestReading)}</div>
-      <div class="val" style="color:#b91c1c;">${stats.minReading ? `${formatGlucose(stats.minReading.valueMgDl, unit)} ${unit}` : '-'}</div>
-      <div class="hint">${stats.minReading ? escapeHtml(formatZonedDateTime(stats.minReading.timestampMs, timeZone, s.bcp47)) : ''}</div>
+      <div class="val" style="color:#b91c1c;">${stats.minReading ? ltr(`${formatGlucose(stats.minReading.valueMgDl, unit)} ${unit}`) : '-'}</div>
+      <div class="hint">${stats.minReading ? ltr(escapeHtml(formatZonedDateTime(stats.minReading.timestampMs, timeZone, s.bcp47))) : ''}</div>
     </div>
     <div class="card">
       <div class="label">${escapeHtml(s.highestReading)}</div>
-      <div class="val" style="color:#c2410c;">${stats.maxReading ? `${formatGlucose(stats.maxReading.valueMgDl, unit)} ${unit}` : '-'}</div>
-      <div class="hint">${stats.maxReading ? escapeHtml(formatZonedDateTime(stats.maxReading.timestampMs, timeZone, s.bcp47)) : ''}</div>
+      <div class="val" style="color:#c2410c;">${stats.maxReading ? ltr(`${formatGlucose(stats.maxReading.valueMgDl, unit)} ${unit}`) : '-'}</div>
+      <div class="hint">${stats.maxReading ? ltr(escapeHtml(formatZonedDateTime(stats.maxReading.timestampMs, timeZone, s.bcp47))) : ''}</div>
     </div>
   </div>
 
@@ -1939,37 +2055,37 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     </div>
     <div class="tir-grid">
       <div class="tir-item">
-        <div><span class="dot" style="background:#b91c1c;"></span>${escapeHtml(s.urgentLow)} (&lt;${formatGlucose(t.urgentLow, unit)})</div>
-        <strong>${stats.pctVeryLow.toFixed(1)}%</strong>
+        <div><span class="dot" style="background:#b91c1c;"></span>${escapeHtml(s.urgentLow)} (${ltr(`&lt;${formatGlucose(t.urgentLow, unit)}`)})</div>
+        <strong>${ltr(`${stats.pctVeryLow.toFixed(1)}%`)}</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctVeryLow, s))}</span>
       </div>
       <div class="tir-item">
-        <div><span class="dot" style="background:#ef4444;"></span>${escapeHtml(s.low)} (${formatGlucose(t.urgentLow, unit)}–${formatBandBelowMax(t.targetLow, unit)})</div>
-        <strong>${stats.pctLow.toFixed(1)}%</strong>
+        <div><span class="dot" style="background:#ef4444;"></span>${escapeHtml(s.low)} (${ltr(`${formatGlucose(t.urgentLow, unit)}–${formatBandBelowMax(t.targetLow, unit, t.urgentLow)}`)})</div>
+        <strong>${ltr(`${stats.pctLow.toFixed(1)}%`)}</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctLow, s))}</span>
       </div>
       <div class="tir-item" style="border-color:#86efac;background:#f0fdf4;">
-        <div><span class="dot" style="background:#22c55e;"></span>${escapeHtml(s.normal)} (${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)})</div>
-        <strong style="color:#15803d;">${stats.pctNormal.toFixed(1)}%</strong>
+        <div><span class="dot" style="background:#22c55e;"></span>${escapeHtml(s.normal)} (${ltr(`${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)}`)})</div>
+        <strong style="color:#15803d;">${ltr(`${stats.pctNormal.toFixed(1)}%`)}</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctNormal, s))}</span>
       </div>
       <div class="tir-item">
-        <div><span class="dot" style="background:#f59e0b;"></span>${escapeHtml(s.high)} (${formatBandAboveMin(t.targetHigh, unit)}–${formatGlucose(t.urgentHigh, unit)})</div>
-        <strong>${stats.pctHigh.toFixed(1)}%</strong>
+        <div><span class="dot" style="background:#f59e0b;"></span>${escapeHtml(s.high)} (${ltr(`${formatBandAboveMin(t.targetHigh, unit, t.urgentHigh)}–${formatGlucose(t.urgentHigh, unit)}`)})</div>
+        <strong>${ltr(`${stats.pctHigh.toFixed(1)}%`)}</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctHigh, s))}</span>
       </div>
       <div class="tir-item">
-        <div><span class="dot" style="background:#ea580c;"></span>${escapeHtml(s.urgentHigh)} (&gt;${formatGlucose(t.urgentHigh, unit)})</div>
-        <strong>${stats.pctVeryHigh.toFixed(1)}%</strong>
+        <div><span class="dot" style="background:#ea580c;"></span>${escapeHtml(s.urgentHigh)} (${ltr(`&gt;${formatGlucose(t.urgentHigh, unit)}`)})</div>
+        <strong>${ltr(`${stats.pctVeryHigh.toFixed(1)}%`)}</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctVeryHigh, s))}</span>
       </div>
     </div>
     <div class="std-ref-box">
-      <span><strong>${escapeHtml(s.stdRefLabel)} (${formatGlucose(70, unit)}–${formatGlucose(180, unit)}):</strong> ${stats.stdPct70to180.toFixed(1)}% <em>(${escapeHtml(s.stdTirTarget)})</em></span>
-      <span><strong>${formatBandAboveMin(180, unit)}–${formatGlucose(250, unit)} ${unit}:</strong> ${stats.stdPct181to250.toFixed(1)}%</span>
-      <span><strong>&gt;${formatGlucose(250, unit)} ${unit}:</strong> ${stats.stdPctAbove250.toFixed(1)}% <em>(${escapeHtml(s.severeHyperTarget)})</em></span>
-      <span><strong>${escapeHtml(s.hypoLabel)} (&lt;${formatGlucose(70, unit)}):</strong> ${stats.stdPctBelow70.toFixed(1)}% <em>(${escapeHtml(s.hypoTarget)})</em></span>
-      <span><strong>${escapeHtml(s.severeHypoLabel)} (&lt;${formatGlucose(54, unit)}):</strong> ${stats.stdPctBelow54.toFixed(1)}% <em>(${escapeHtml(s.severeHypoTarget)})</em></span>
+      <span><strong>${escapeHtml(s.stdRefLabel)} (${ltr(`${formatGlucose(70, unit)}–${formatGlucose(180, unit)}`)}):</strong> ${ltr(`${stats.stdPct70to180.toFixed(1)}%`)} <em>(${ltr(escapeHtml(s.stdTirTarget))})</em></span>
+      <span><strong>${ltr(`${formatBandAboveMin(180, unit, 250)}–${formatGlucose(250, unit)} ${unit}`)}:</strong> ${ltr(`${stats.stdPct181to250.toFixed(1)}%`)}</span>
+      <span><strong>${ltr(`&gt;${formatGlucose(250, unit)} ${unit}`)}:</strong> ${ltr(`${stats.stdPctAbove250.toFixed(1)}%`)} <em>(${ltr(escapeHtml(s.severeHyperTarget))})</em></span>
+      <span><strong>${escapeHtml(s.hypoLabel)} (${ltr(`&lt;${formatGlucose(70, unit)}`)}):</strong> ${ltr(`${stats.stdPctBelow70.toFixed(1)}%`)} <em>(${ltr(escapeHtml(s.hypoTarget))})</em></span>
+      <span><strong>${escapeHtml(s.severeHypoLabel)} (${ltr(`&lt;${formatGlucose(54, unit)}`)}):</strong> ${ltr(`${stats.stdPctBelow54.toFixed(1)}%`)} <em>(${ltr(escapeHtml(s.severeHypoTarget))})</em></span>
     </div>
   </div>
 
@@ -1979,33 +2095,33 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <div class="pattern-box">
         <div class="p-title">${escapeHtml(s.nightVsDayTitle)}</div>
         <div>
-          ${escapeHtml(s.nightWord)}: <strong>${nightAvg !== null ? `${formatGlucose(nightAvg, unit)} ${unit}` : escapeHtml(s.noDataWord)}</strong>${nightTir !== null ? ` (${nightTir.toFixed(0)}% ${escapeHtml(s.inTargetWord)})` : ''}
+          ${escapeHtml(s.nightWord)}: <strong>${nightAvg !== null ? ltr(`${formatGlucose(nightAvg, unit)} ${unit}`) : escapeHtml(s.noDataWord)}</strong>${nightTir !== null ? ` (${ltr(`${nightTir.toFixed(0)}%`)} ${escapeHtml(s.inTargetWord)})` : ''}
           &nbsp;|&nbsp;
-          ${escapeHtml(s.dayWord)}: <strong>${dayAvg !== null ? `${formatGlucose(dayAvg, unit)} ${unit}` : escapeHtml(s.noDataWord)}</strong>${dayTir !== null ? ` (${dayTir.toFixed(0)}% ${escapeHtml(s.inTargetWord)})` : ''}
+          ${escapeHtml(s.dayWord)}: <strong>${dayAvg !== null ? ltr(`${formatGlucose(dayAvg, unit)} ${unit}`) : escapeHtml(s.noDataWord)}</strong>${dayTir !== null ? ` (${ltr(`${dayTir.toFixed(0)}%`)} ${escapeHtml(s.inTargetWord)})` : ''}
         </div>
       </div>
       <div class="pattern-box">
         <div class="p-title">${escapeHtml(s.highLowSlotTitle)}</div>
         <div>
-          ${escapeHtml(s.highestWord)}: <strong>${highestSlot ? `${escapeHtml(highestSlot.label)} (${formatGlucose(highestSlot.avg, unit)} ${unit})` : '—'}</strong>
+          ${escapeHtml(s.highestWord)}: <strong>${highestSlot ? `${escapeHtml(highestSlot.label)} (${ltr(`${formatGlucose(highestSlot.avg, unit)} ${unit}`)})` : '—'}</strong>
           &nbsp;|&nbsp;
-          ${escapeHtml(s.lowestWord)}: <strong>${lowestSlot ? `${escapeHtml(lowestSlot.label)} (${formatGlucose(lowestSlot.avg, unit)} ${unit})` : '—'}</strong>
+          ${escapeHtml(s.lowestWord)}: <strong>${lowestSlot ? `${escapeHtml(lowestSlot.label)} (${ltr(`${formatGlucose(lowestSlot.avg, unit)} ${unit}`)})` : '—'}</strong>
         </div>
       </div>
       <div class="pattern-box">
-        <div class="p-title">${escapeHtml(s.hypoSafetyTitle)} (&lt;${formatGlucose(t.targetLow, unit)} ${unit})</div>
+        <div class="p-title">${escapeHtml(s.hypoSafetyTitle)} (${ltr(`&lt;${formatGlucose(t.targetLow, unit)} ${unit}`)})</div>
         <div>
           ${escapeHtml(s.totalWord)} <strong>${lowEpisodes.length}</strong> ${escapeHtml(s.eventsWord)} (${nightLowEpisodes.length} ${escapeHtml(s.nightWord)}, ${lowEpisodes.length - nightLowEpisodes.length} ${escapeHtml(s.dayWord)})
           &nbsp;|&nbsp;
-          ${escapeHtml(s.urgentWord)} (&lt;${formatGlucose(t.urgentLow, unit)}): <strong style="color:${criticalLowEpisodes.length > 0 ? '#b91c1c' : '#15803d'};">${criticalLowEpisodes.length} ${escapeHtml(s.eventsWord)}</strong>
+          ${escapeHtml(s.urgentWord)} (${ltr(`&lt;${formatGlucose(t.urgentLow, unit)}`)}): <strong style="color:${criticalLowEpisodes.length > 0 ? '#b91c1c' : '#15803d'};">${criticalLowEpisodes.length} ${escapeHtml(s.eventsWord)}</strong>
         </div>
       </div>
       <div class="pattern-box">
-        <div class="p-title">${escapeHtml(s.hyperSummaryTitle)} (&gt;${formatGlucose(t.targetHigh, unit)} ${unit})</div>
+        <div class="p-title">${escapeHtml(s.hyperSummaryTitle)} (${ltr(`&gt;${formatGlucose(t.targetHigh, unit)} ${unit}`)})</div>
         <div>
           ${escapeHtml(s.totalWord)} <strong>${highEpisodes.length}</strong> ${escapeHtml(s.eventsWord)}
           &nbsp;|&nbsp;
-          ${escapeHtml(s.urgentWord)} (&gt;${formatGlucose(t.urgentHigh, unit)}): <strong style="color:${criticalHighEpisodes.length > 0 ? '#c2410c' : '#15803d'};">${criticalHighEpisodes.length} ${escapeHtml(s.eventsWord)}</strong>
+          ${escapeHtml(s.urgentWord)} (${ltr(`&gt;${formatGlucose(t.urgentHigh, unit)}`)}): <strong style="color:${criticalHighEpisodes.length > 0 ? '#c2410c' : '#15803d'};">${criticalHighEpisodes.length} ${escapeHtml(s.eventsWord)}</strong>
           ${longestHighMin > 0 ? `&nbsp;|&nbsp; ${escapeHtml(s.longestWord)}: <strong>${longestHighMin} ${escapeHtml(s.minShort)}</strong>` : ''}
         </div>
       </div>
@@ -2017,13 +2133,13 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     ${agpSvg}
     <div class="agp-legend">
       ${
-        dailyRows.length <= 1
+        !useMultiDayAgp
           ? `<span><span class="agp-line-swatch"></span>${escapeHtml(s.singleDayCurveLabel)} <em>${escapeHtml(s.singleDayNote)}</em></span>`
           : `<span><span class="agp-line-swatch"></span>${escapeHtml(s.medianLegend)}</span>
              <span><span class="agp-swatch" style="background:rgba(37,99,235,0.32);"></span>${escapeHtml(s.iqrLegend)}</span>
              <span><span class="agp-swatch" style="background:rgba(59,130,246,0.16);border:1px solid #93c5fd;"></span>${escapeHtml(s.p1090Legend)}</span>`
       }
-      <span><span class="agp-swatch" style="background:rgba(34,197,94,0.22);border:1px solid #16a34a;"></span>${escapeHtml(s.patientTargetLegend)} (${escapeHtml(targetRangeFormatted)})</span>
+      <span><span class="agp-swatch" style="background:rgba(34,197,94,0.22);border:1px solid #16a34a;"></span>${escapeHtml(s.patientTargetLegend)} (${ltr(escapeHtml(targetRangeFormatted))})</span>
     </div>
   </div>
 
@@ -2041,7 +2157,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             <div class="daily-card">
               <div class="daily-card-head">
                 <strong>${escapeHtml(d.fullDateLabel)}</strong>
-                <span>${escapeHtml(s.avgShort)}: <strong>${formatGlucose(avgDay, unit)}</strong> • ${escapeHtml(s.tirShort)}: <strong>${tirDay}%</strong> • ${formatGlucose(minDay, unit)}–${formatGlucose(maxDay, unit)}</span>
+                <span>${escapeHtml(s.avgShort)}: <strong>${formatGlucose(avgDay, unit)}</strong> • ${escapeHtml(s.tirShort)}: <strong>${ltr(`${tirDay}%`)}</strong> • ${ltr(`${formatGlucose(minDay, unit)}–${formatGlucose(maxDay, unit)}`)}</span>
               </div>
               ${buildDailyMiniCurveSvg(d.zonedReadings, t, unit)}
             </div>
@@ -2080,8 +2196,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
                 })
                 .join('')}
               <td class="${getCellClass(Math.round(avgDay), t)}"><strong>${formatGlucose(avgDay, unit)}</strong></td>
-              <td>${formatGlucose(minDay, unit)} / ${formatGlucose(maxDay, unit)}</td>
-              <td><strong>${tirDay}%</strong></td>
+              <td>${ltr(`${formatGlucose(minDay, unit)} / ${formatGlucose(maxDay, unit)}`)}</td>
+              <td><strong>${ltr(`${tirDay}%`)}</strong></td>
             </tr>`;
           })
           .join('')}
@@ -2094,8 +2210,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             })
             .join('')}
           <td class="${getCellClass(Math.round(stats.mean), t)}">${formatGlucose(stats.mean, unit)}</td>
-          <td>${stats.minReading ? formatGlucose(stats.minReading.valueMgDl, unit) : '-'} / ${stats.maxReading ? formatGlucose(stats.maxReading.valueMgDl, unit) : '-'}</td>
-          <td>${stats.pctNormal.toFixed(0)}%</td>
+          <td>${ltr(`${stats.minReading ? formatGlucose(stats.minReading.valueMgDl, unit) : '-'} / ${stats.maxReading ? formatGlucose(stats.maxReading.valueMgDl, unit) : '-'}`)}</td>
+          <td>${ltr(`${stats.pctNormal.toFixed(0)}%`)}</td>
         </tr>
       </tbody>
     </table>
@@ -2128,12 +2244,12 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
                     Math.round((ep.endMs - ep.startMs) / 60000),
                   );
                   return `<tr>
-                    <td>${escapeHtml(formatZonedDate(ep.startMs, timeZone, s.bcp47))}</td>
-                    <td>${escapeHtml(formatZonedTime(ep.startMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedTime(ep.endMs, timeZone, s.bcp47))}</td>
+                    <td>${ltr(escapeHtml(formatZonedDate(ep.startMs, timeZone, s.bcp47)))}</td>
+                    <td>${ltr(`${escapeHtml(formatZonedTime(ep.startMs, timeZone, s.bcp47))} – ${escapeHtml(formatZonedTime(ep.endMs, timeZone, s.bcp47))}`)}</td>
                     <td>${escapeHtml(ep.isNight ? s.nightWord : s.dayWord)}</td>
                     <td>${durMin} ${escapeHtml(s.minShort)}</td>
                     <td><span class="badge ${ep.badgeClass}">${escapeHtml(ep.label)}</span></td>
-                    <td><strong>${formatGlucose(ep.extremeVal, unit)} ${unit}</strong></td>
+                    <td><strong>${ltr(`${formatGlucose(ep.extremeVal, unit)} ${unit}`)}</strong></td>
                     <td>${ep.count}</td>
                   </tr>`;
                 })
@@ -2154,7 +2270,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
 
   <div class="footer-note">
     <div><strong>${escapeHtml(s.methodologyLabel)}</strong> ${escapeHtml(s.methodologyText)}</div>
-    <div><strong>${escapeHtml(s.thresholdsLabel)}</strong> ${escapeHtml(s.urgentLow)} &lt;${formatGlucose(t.urgentLow, unit)} | ${escapeHtml(s.normal)} ${escapeHtml(targetRangeFormatted)} | ${escapeHtml(s.urgentHigh)} &gt;${formatGlucose(t.urgentHigh, unit)} ${unit}. ${escapeHtml(s.disclaimerText)}</div>
+    <div><strong>${escapeHtml(s.thresholdsLabel)}</strong> ${escapeHtml(s.urgentLow)} ${ltr(`&lt;${formatGlucose(t.urgentLow, unit)}`)} | ${escapeHtml(s.normal)} ${ltr(escapeHtml(targetRangeFormatted))} | ${escapeHtml(s.urgentHigh)} ${ltr(`&gt;${formatGlucose(t.urgentHigh, unit)} ${unit}`)}. ${escapeHtml(s.disclaimerText)}</div>
   </div>
 </div>
 </body>

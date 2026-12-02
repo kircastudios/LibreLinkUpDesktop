@@ -2,17 +2,52 @@
 /* eslint no-unused-vars: off */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from "electron"
 
+const ALLOWED_INVOKE_CHANNELS = new Set([
+  'get-window-mode',
+  'get-alert-sound-file',
+  'upload-custom-alert-sound',
+  'save-glucose-readings',
+  'load-glucose-readings',
+  'generate-doctor-pdf',
+])
+
+const ALLOWED_SEND_CHANNELS = new Set([
+  'open-new-window',
+  'set-window-mode',
+  'logout',
+  'refresh-all',
+  'refresh-primary',
+  'trigger-warning-alerts',
+  'update-tray-number',
+  'create-tray',
+  'destroy-tray',
+])
+
+const ALLOWED_ON_CHANNELS = new Set([
+  'logout-event',
+  'tray-number-updated',
+])
+
 export type Channels = string
 
 const electronHandler = {
   ipcRenderer: {
     invoke(channel: Channels, ...args: unknown[]): Promise<any> {
-      return ipcRenderer.invoke(channel, ...args);
+      if (!ALLOWED_INVOKE_CHANNELS.has(channel)) {
+        return Promise.reject(new Error(`Blocked IPC invoke channel: ${channel}`))
+      }
+      return ipcRenderer.invoke(channel, ...args)
     },
     sendMessage(channel: Channels, ...args: unknown[]) {
+      if (!ALLOWED_SEND_CHANNELS.has(channel)) {
+        throw new Error(`Blocked IPC send channel: ${channel}`)
+      }
       ipcRenderer.send(channel, ...args)
     },
     on(channel: Channels, func: (...args: unknown[]) => void) {
+      if (!ALLOWED_ON_CHANNELS.has(channel)) {
+        throw new Error(`Blocked IPC listener channel: ${channel}`)
+      }
       const subscription = (_event: IpcRendererEvent, ...args: unknown[]) =>
         func(...args)
       ipcRenderer.on(channel, subscription)
@@ -22,6 +57,9 @@ const electronHandler = {
       }
     },
     once(channel: Channels, func: (...args: unknown[]) => void) {
+      if (!ALLOWED_ON_CHANNELS.has(channel)) {
+        throw new Error(`Blocked IPC listener channel: ${channel}`)
+      }
       ipcRenderer.once(channel, (_event, ...args) => func(...args))
     },
   },

@@ -5,7 +5,7 @@ A lightweight, privacy-first **Cloudflare Workers + D1** companion service that 
 - **Free Tier Friendly:** ~288 cron invocations/day (Cloudflare Workers Free Tier allows 100,000/day and 5 GB D1 storage).
 - **Worldwide API Support:** Works with all LibreView regions (`global`, `eu`, `eu2`, `us`, `de`, `fr`, `ca`, `ap`, `au`, `jp`, `ae`, `la`) with automatic redirect & JWT region resolution.
 - **Multi-Language, Multi-Unit, Any Timezone:** 100% translated across **10 clinical report languages** (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL), `mg/dL` & `mmol/L`, IFCC `mmol/mol` GMI, ATTD/ADA reference bands, automatic first-visit language/timezone detection, and any IANA timezone (DST-exact).
-- **Security Hardened:** Fail-closed `REPORT_SECRET` authentication with SHA-256 constant-time comparison, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, encrypted Cloudflare Secrets for credentials, and zero unauthenticated health-data exposure.
+- **Security Hardened:** Fail-closed `REPORT_SECRET` authentication with SHA-256 constant-time comparison, strict `Content-Security-Policy`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, encrypted Cloudflare Secrets for credentials, and zero unauthenticated health-data exposure.
 
 *(Türkçe kurulum rehberi için: [README_TR.md](./README_TR.md))*
 
@@ -15,7 +15,7 @@ A lightweight, privacy-first **Cloudflare Workers + D1** companion service that 
 
 ### Prerequisites
 - A free [Cloudflare](https://dash.cloudflare.com/sign-up) account (no credit card required for Workers + D1 Free Tier).
-- Node.js 18+ installed locally.
+- Node.js 20+ (22.12+ recommended for Wrangler v4) installed locally.
 
 ### 1. Install dependencies & log in to Cloudflare
 ```bash

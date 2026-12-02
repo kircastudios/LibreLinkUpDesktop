@@ -263,7 +263,16 @@ export default function SettingsReportPage() {
       let days: number;
 
       if (presetDays === 'custom') {
+        const isoDateRx = /^\d{4}-\d{2}-\d{2}$/;
+        if (!isoDateRx.test(customFrom) || !isoDateRx.test(customTo)) {
+          toast.error(t('ThresholdInvalidNumbers'));
+          return;
+        }
         const range = localDateInputToRange(customFrom, customTo);
+        if (!Number.isFinite(range.fromMs) || !Number.isFinite(range.toMs)) {
+          toast.error(t('ThresholdInvalidNumbers'));
+          return;
+        }
         fromMs = range.fromMs;
         toMs = range.toMs;
         days = range.days;
@@ -415,7 +424,7 @@ export default function SettingsReportPage() {
             </div>
           )}
 
-          <div className="rounded bg-muted/40 p-3 text-xs text-gray-300 space-y-1">
+          <div className="rounded bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
             <div>
               {t('SavedReadingsCount')}{' '}
               <strong>

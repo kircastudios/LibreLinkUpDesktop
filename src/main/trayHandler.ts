@@ -4,26 +4,57 @@ import { createTray, updateTrayNumber, destroyTray } from './../renderer/lib/tra
 let mainWindow: BrowserWindow | null = null;
 
 export const registerTrayHandler = () => {
-
-  ipcMain.on('update-tray-number', (event, number: number, unit: string, targetLow?: number, targetHigh?: number, trendArrow?: number, urgentHigh?: number) => {
-    try {
-      updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow, urgentHigh);
-    } catch (error) {
-      console.error('Error updating tray number:', error);
-      if (mainWindow) {
-        createTray(mainWindow);
-        updateTrayNumber(number, unit, targetLow, targetHigh, trendArrow, urgentHigh);
+  ipcMain.on(
+    'update-tray-number',
+    (
+      _event,
+      number: number,
+      unit: string,
+      targetLow?: number,
+      targetHigh?: number,
+      trendArrow?: number,
+      urgentHigh?: number,
+      urgentLow?: number,
+    ) => {
+      try {
+        updateTrayNumber(
+          number,
+          unit,
+          targetLow,
+          targetHigh,
+          trendArrow,
+          urgentHigh,
+          urgentLow,
+        );
+      } catch (error) {
+        console.error('Error updating tray number:', error);
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            createTray(mainWindow);
+            updateTrayNumber(
+              number,
+              unit,
+              targetLow,
+              targetHigh,
+              trendArrow,
+              urgentHigh,
+              urgentLow,
+            );
+          }
+        } catch (fallbackError) {
+          console.error('Tray fallback recovery failed:', fallbackError);
+        }
       }
-    }
-  });
+    },
+  );
 
-  ipcMain.on('create-tray', (event) => {
-    if (mainWindow) {
+  ipcMain.on('create-tray', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       createTray(mainWindow);
     }
   });
 
-  ipcMain.on('destroy-tray', (event) => {
+  ipcMain.on('destroy-tray', () => {
     destroyTray();
   });
 };
@@ -34,6 +65,6 @@ export const destroyTrayHandler = () => {
   ipcMain.removeAllListeners('destroy-tray');
 };
 
-export const setTrayMainWindow = (window: BrowserWindow) => {
+export const setTrayMainWindow = (window: BrowserWindow | null) => {
   mainWindow = window;
 };

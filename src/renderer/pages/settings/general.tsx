@@ -78,6 +78,9 @@ export default function SettingsGeneralPage() {
   const handleToggleTray = useCallback(async (checked: boolean) => {
     setTrayVisible(checked);
     await setTrayVisibility(checked);
+    if (checked) {
+      sendRefreshPrimaryWindow();
+    }
   }, []);
 
   const toggleSwitchKey = `tray-toggle-${trayVisible}`;

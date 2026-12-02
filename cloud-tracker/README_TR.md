@@ -39,7 +39,9 @@ npx wrangler secret put REPORT_SECRET
 - `LIBRE_REGION`: `global` (otomatik bölge algılar) veya Türkiye hesapları için `eu`
 - `REPORT_SECRET`: Rapor sayfası ve API için belirlediğiniz güçlü erişim parolası
 
-*(İsteğe bağlı: `DEFAULT_LANG` = `tr`, `TIMEZONE` = `Europe/Istanbul`, `DEFAULT_UNIT` = `mg/dL`, `PATIENT_NAME` = hasta adı)*
+*(İsteğe bağlı: `DEFAULT_LANG` = `tr`, `TIMEZONE` = `Europe/Istanbul`, `DEFAULT_UNIT` = `mg/dL`, `PATIENT_NAME` = hasta adı, `LIBRE_VERSION` = varsayılan `4.16.0`)*
+
+*(Gereksinim: Node.js 20+ / Wrangler v4 için 22.12+ önerilir.)*
 
 ### 5. Yayınlayın (Deploy)
 ```powershell

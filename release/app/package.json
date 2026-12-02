@@ -1,23 +1,20 @@
 {
   "name": "librelinkupdesktop",
   "version": "0.1.16",
-  "description": "This is a desktop application that fetches your blood sugar from LibreLinkUp",
+  "description": "Desktop application that monitors blood glucose from LibreLinkUp with worldwide API routing, clinical CGM/AGP doctor PDF reports, and 24/7 cloud sync",
   "license": "Apache-2.0",
-  "author": "Crazy Marvin & Contributors (especially Yuran) <marvin@poopjournal.rocks> (https://crazymarvin.com/librelinkupdesktop/)",
-  "homepage": "https://github.com/Crazy-Marvin/LibreLinkUpDesktop",
-    "bugs": {
-    "url": "https://github.com/Crazy-Marvin/LibreLinkUpDesktop/issues",
-    "email": "marvin@poopjournal.rocks"
-  },
-    "funding": {
-    "type": "individual",
-    "url": "https://poopjournal.rocks/blog/donate/"
+  "author": "Crazy Marvin & Contributors (original), enhanced fork by kircastudios",
+  "homepage": "https://github.com/kircastudios/LibreLinkUpDesktop",
+  "bugs": {
+    "url": "https://github.com/kircastudios/LibreLinkUpDesktop/issues"
   },
   "keywords": [
     "diabetes",
     "librelink",
     "librelinkup",
     "blood sugar",
+    "cgm",
+    "agp",
     "health",
     "desktop",
     "electron"

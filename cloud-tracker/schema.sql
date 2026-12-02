@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS readings (
   created_at INTEGER NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_readings_ts ON readings(timestamp_ms DESC);
+DROP INDEX IF EXISTS idx_readings_ts;
 
 CREATE TABLE IF NOT EXISTS auth_cache (
   id INTEGER PRIMARY KEY CHECK (id = 1),

@@ -1,6 +1,6 @@
 /* eslint global-require: off, no-console: off, promise/always-return: off */
 import path from "path"
-import { app, BrowserWindow, ipcMain, shell } from "electron"
+import { app, BrowserWindow, shell } from "electron"
 // import { autoUpdater } from "electron-updater"
 // import log from "electron-log"
 import MenuBuilder from "./menu"
@@ -93,11 +93,13 @@ const createWindow = async () => {
 
   })
 
-  mainWindow.on('close', function (event) {
+  mainWindow.on('close', (event) => {
     if (process.platform === 'darwin' && !isQuitting) {
       event.preventDefault();
       try {
-        (this as BrowserWindow).hide();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.hide();
+        }
       } catch {
         // no-op: window may already be tearing down under hot-reload
       }
@@ -109,12 +111,9 @@ const createWindow = async () => {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    setTrayMainWindow(null);
     destroyTray();
   })
-
-  app.on('before-quit', () => {
-   isQuitting = true;
-  });
 
   const menuBuilder = new MenuBuilder(mainWindow)
   menuBuilder.buildMenu()
@@ -195,7 +194,11 @@ const getWindowOptions = (windowMode: 'overlay' | 'windowed' | 'overlayTranspare
  * Add event listeners...
  */
 
-app.on('window-all-closed', () => {
+app.on('before-quit', () => {
+  isQuitting = true;
+});
+
+app.on('will-quit', () => {
   destroyWindowHandlers();
   destroyLogoutHandler();
   destroyRefreshHandler();
@@ -203,44 +206,31 @@ app.on('window-all-closed', () => {
   destroyTrayHandler();
   destroyReportHandlers();
   destroyTray();
+});
+
+app.on('window-all-closed', () => {
   // Respect the OSX convention of having the application in memory even
   // after all windows have been closed
   if (process.platform !== 'darwin') {
-    app.quit()
+    app.quit();
   }
-})
+});
 
 app
   .whenReady()
   .then(() => {
-    createWindow()
+    createWindow();
     app.on('activate', () => {
-      // On macOS it's common to re-create a window in the app when the
-      // dock icon is clicked and there are no other windows open.
-      // if (mainWindow === null) createWindow()
-        if (BrowserWindow.getAllWindows().length === 0) {
-          createWindow();
-        } else {
-          // If windows exist but are minimized or hidden, show them
-          BrowserWindow.getAllWindows().forEach(win => {
-            if (win.isMinimized()) win.restore();
-            win.show();
-            win.focus();
-          });
-        }
-    })
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        createWindow();
+      } else {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
   })
-  .catch(console.log)
-
-// Utils that calls invoke
-ipcMain.handle('ipc-open-file', async (event, ...args) => {
-  const appPath = app.isPackaged
-    ? app.getAppPath()
-    : path.join(__dirname, '..')
-
-  const filePath = path.join(appPath, '..', 'assets', 'resources', ...args)
-  shell.openPath(filePath)
-})
+  .catch(console.log);
 
 
 registerWindowHandlers();

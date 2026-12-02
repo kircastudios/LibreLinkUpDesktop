@@ -14,8 +14,9 @@ export function extractMgDl(pt: any): number | null {
   if (pt.Value !== undefined && pt.Value !== null) {
     const raw = Number(pt.Value);
     if (!Number.isFinite(raw) || raw <= 0) return null;
-    // GlucoseUnits === 0 denotes mmol/L in Abbott LibreView API
-    const mgdl = pt.GlucoseUnits === 0 || raw < 35 ? raw * 18.0182 : raw;
+    // GlucoseUnits === 0 denotes mmol/L, 1 denotes mg/dL in Abbott LibreView API
+    const isMmol = pt.GlucoseUnits === 0 || (pt.GlucoseUnits !== 1 && raw < 35);
+    const mgdl = isMmol ? raw * 18.0182 : raw;
     return mgdl > 0 && mgdl <= 1000 ? mgdl : null;
   }
   return null;

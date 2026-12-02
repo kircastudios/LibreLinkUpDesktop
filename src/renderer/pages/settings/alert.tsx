@@ -75,7 +75,9 @@ export default function SettingsAlertPage() {
       !Number.isFinite(uLow) ||
       !Number.isFinite(low) ||
       !Number.isFinite(high) ||
-      !Number.isFinite(uHigh)
+      !Number.isFinite(uHigh) ||
+      uLow < 30 ||
+      uHigh > 500
     ) {
       toast.error(t('ThresholdInvalidNumbers'));
       return;
@@ -118,10 +120,15 @@ export default function SettingsAlertPage() {
         const reader = new FileReader();
         reader.onload = async () => {
           if (reader.result) {
-            const arrayBuffer = reader.result as ArrayBuffer;
-            const uint8Array = new Uint8Array(arrayBuffer);
-            await uploadCustomAlertSoundFile(Array.from(uint8Array));
-            toast.success(t('CustomSoundUploadedToast'));
+            try {
+              const arrayBuffer = reader.result as ArrayBuffer;
+              const uint8Array = new Uint8Array(arrayBuffer);
+              await uploadCustomAlertSoundFile(Array.from(uint8Array));
+              toast.success(t('CustomSoundUploadedToast'));
+            } catch (err: any) {
+              console.error('uploadCustomAlertSound failed:', err);
+              toast.error(err?.message || t('FailedToLoadData'));
+            }
           }
         };
 

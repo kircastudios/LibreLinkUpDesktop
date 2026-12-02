@@ -14,6 +14,7 @@ import {
 import {
   computeTimeWeightedStats,
   createZonedResolver,
+  extractEpisodes,
   generateDoctorReportHtml,
   getTrendMeta,
 } from '../renderer/lib/reportGenerator';
@@ -50,9 +51,10 @@ describe('Worldwide LibreView API & Region Resolution', () => {
 });
 
 describe('Glucose Parsing, Timestamps & Trend Arrows', () => {
-  it('handles mg/dL and mmol/L fallback safely', () => {
+  it('handles mg/dL and mmol/L fallback safely including explicit GlucoseUnits=1', () => {
     expect(extractMgDl({ ValueInMgPerDl: 142, Value: 7.9, GlucoseUnits: 0 })).toBe(142);
     expect(Math.round(extractMgDl({ Value: 6.7, GlucoseUnits: 0 })!)).toBe(121);
+    expect(extractMgDl({ Value: 32, GlucoseUnits: 1 })).toBe(32);
     expect(extractMgDl({ ValueInMgPerDl: 0 })).toBeNull();
     expect(extractMgDl({ ValueInMgPerDl: 1500 })).toBeNull();
   });
@@ -144,7 +146,7 @@ describe('Clinical ATTD/ADA Statistics, DST Timezones & Doctor PDF HTML', () => 
     }
   });
 
-  it('escapes XSS, supports Arabic RTL + mmol/L boundaries, and has zero NaN', () => {
+  it('escapes XSS, isolates Arabic RTL operators with <bdi dir="ltr">, uses Gregorian calendar, and has zero NaN', () => {
     const html = generateDoctorReportHtml({
       patientName: '<script>alert(1)</script>فاطمة',
       readings: [
@@ -162,12 +164,85 @@ describe('Clinical ATTD/ADA Statistics, DST Timezones & Doctor PDF HTML', () => 
       generatedAtMs: 600_000,
     });
     expect(html).toContain('dir="rtl"');
-    expect(html).toContain('(3.0–3.8)');
-    expect(html).toContain('(3.9–10.0)');
-    expect(html).toContain('(10.1–13.9)');
+    expect(html).toContain('(<bdi dir="ltr">3.0–3.8</bdi>)');
+    expect(html).toContain('(<bdi dir="ltr">3.9–10.0</bdi>)');
+    expect(html).toContain('(<bdi dir="ltr">10.1–13.9</bdi>)');
+    expect(html).toContain('<bdi dir="ltr">&lt;3.0</bdi>');
+    expect(html).toContain('<bdi dir="ltr">&gt;13.9</bdi>');
+    expect(html).toContain('<bdi dir="ltr">≤36%</bdi>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).not.toContain('NaN');
+    expect(getReportStrings('ar').bcp47).toBe('ar-SA-u-ca-gregory-nu-latn');
+  });
+
+  it('merges continuous out-of-range excursions and escalates severity to urgent', () => {
+    const base = Date.UTC(2026, 5, 1, 10, 0);
+    const readings = [
+      { timestampMs: base, valueMgDl: 195, source: 'cloud' as const },
+      { timestampMs: base + 15 * 60_000, valueMgDl: 270, source: 'cloud' as const },
+      { timestampMs: base + 30 * 60_000, valueMgDl: 210, source: 'cloud' as const },
+      { timestampMs: base + 45 * 60_000, valueMgDl: 130, source: 'cloud' as const },
+      { timestampMs: base + 60 * 60_000, valueMgDl: 65, source: 'cloud' as const },
+      { timestampMs: base + 75 * 60_000, valueMgDl: 48, source: 'cloud' as const },
+      { timestampMs: base + 90 * 60_000, valueMgDl: 62, source: 'cloud' as const },
+    ];
+    const resolve = createZonedResolver('UTC');
+    const zoned = readings.map((r) => resolve(r.timestampMs));
+    const eps = extractEpisodes(
+      readings,
+      zoned,
+      { urgentLow: 54, targetLow: 70, targetHigh: 180, urgentHigh: 250 },
+      getReportStrings('en'),
+    );
+    expect(eps).toHaveLength(2);
+    // Reversed chronological: newest (low) first, oldest (high) second
+    expect(eps[0].code).toBe('ulow');
+    expect(eps[0].count).toBe(3);
+    expect(eps[0].extremeVal).toBe(48);
+    expect(eps[0].endMs - eps[0].startMs).toBe(30 * 60_000);
+    expect(eps[1].code).toBe('uhigh');
+    expect(eps[1].count).toBe(3);
+    expect(eps[1].extremeVal).toBe(270);
+    expect(eps[1].endMs - eps[1].startMs).toBe(30 * 60_000);
+  });
+
+  it('uses single-day AGP mode for <24h cross-midnight sessions and avoids inverted mmol/L bands', () => {
+    const t1 = Date.UTC(2026, 5, 1, 22, 0);
+    const t2 = Date.UTC(2026, 5, 2, 2, 0);
+    const html = generateDoctorReportHtml({
+      patientName: 'CrossMidnight',
+      readings: [
+        { timestampMs: t1, valueMgDl: 120, source: 'cloud' },
+        { timestampMs: t1 + 30 * 60_000, valueMgDl: 130, source: 'cloud' },
+        { timestampMs: t2, valueMgDl: 110, source: 'cloud' },
+      ],
+      thresholds: { urgentLow: 68, targetLow: 69, targetHigh: 180, urgentHigh: 181 },
+      days: 1,
+      fromMs: t1,
+      toMs: t2,
+      lang: 'en',
+      unit: 'mmol/L',
+      timeZone: 'UTC',
+      generatedAtMs: t2,
+    });
+    expect(html).toContain(getReportStrings('en').singleDayCurveLabel);
+    expect(html).not.toContain('3.8–3.7');
+    expect(html).not.toContain('10.1–10.0');
+  });
+
+  it('renders Up-Right (↗) arrow for tray trend 4 rather than Up-Left', () => {
+    const traySrc = fs.readFileSync(
+      path.resolve(__dirname, '../renderer/lib/trayManager.ts'),
+      'utf8',
+    );
+    const line4 = traySrc
+      .split(/\r?\n/)
+      .find((l) => l.trim().startsWith('4: `<svg'));
+    expect(line4).toBeDefined();
+    // Base arrow points to x=12 (right), flipped vertically with scale(1,-1) => Up-Right
+    expect(line4).toContain('M3.64645 3.64644');
+    expect(line4).toContain('transform="scale(1,-1) translate(0,-15)"');
   });
 });
 

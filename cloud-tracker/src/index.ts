@@ -15,6 +15,7 @@ import {
 import { getReportStrings, SUPPORTED_REPORT_LANGS } from './reportI18n';
 
 const SUPPORTED_LANG_SET = new Set(SUPPORTED_REPORT_LANGS.map((l) => l.code));
+let auxTablesReady = false;
 
 function detectLangFromHeader(acceptLang: string | null): string | null {
   if (!acceptLang) return null;
@@ -32,6 +33,13 @@ function securityHeaders(): Record<string, string> {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
+  };
+}
+
+function htmlCspHeader(): Record<string, string> {
+  return {
+    'Content-Security-Policy':
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   };
 }
 
@@ -96,9 +104,8 @@ async function checkAuth(
   }
 
   const authHeader = request.headers.get('Authorization') || '';
-  const bearer = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : '';
+  const bearerRx = authHeader.match(/^Bearer\s+(.+)$/i);
+  const bearer = bearerRx ? bearerRx[1].trim() : '';
   const queryKey = (url.searchParams.get('key') || '').trim();
 
   const [bearerMatch, queryMatch] = await Promise.all([
@@ -127,18 +134,24 @@ async function checkAuth(
 }
 
 function clampInt(
-  raw: string | null,
+  raw: string | number | null | undefined,
   fallback: number,
   min: number,
   max: number,
 ): number {
-  if (!raw) return fallback;
+  if (raw === null || raw === undefined || raw === '') return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function cleanPatientName(raw?: string | null): string | null {
+  const s = sanitizeSecret(raw ?? undefined, true);
+  return s ? s.slice(0, 80) : null;
+}
+
 async function ensureAuxTables(db: D1Database) {
+  if (auxTablesReady) return;
   await db.batch([
     db.prepare(
       'CREATE TABLE IF NOT EXISTS sync_status (id INTEGER PRIMARY KEY CHECK (id = 1), last_ok_ms INTEGER, last_err_ms INTEGER, last_error TEXT)',
@@ -147,6 +160,7 @@ async function ensureAuxTables(db: D1Database) {
       'CREATE TABLE IF NOT EXISTS user_prefs (id INTEGER PRIMARY KEY CHECK (id = 1), lang TEXT, unit TEXT, timezone TEXT)',
     ),
   ]);
+  auxTablesReady = true;
 }
 
 async function recordSyncStatus(
@@ -213,10 +227,18 @@ async function readUserPrefs(db: D1Database) {
   }
 }
 
+interface PrefetchedMeta {
+  cache?: { patient_name: string | null; updated_at: number | null } | null;
+  settings?: { patient_name: string | null } | null;
+  syncStat?: { last_ok_ms: number | null } | null;
+}
+
+// O(1) live snapshot — scans only the 12 most recent rows (no full-table COUNT(*))
 async function buildLiveSnapshot(
   env: LibreEnv,
   lang: string,
   syncWarning?: string | null,
+  prefetched?: PrefetchedMeta,
 ): Promise<LiveSnapshot | null> {
   const recent = await env.DB.prepare(
     'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings ORDER BY timestamp_ms DESC LIMIT 12',
@@ -258,23 +280,26 @@ async function buildLiveSnapshot(
 
   const trend = getTrendMeta(trendArrow, lang);
 
-  const [countRow, cache, settings, syncStat] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) as total FROM readings').first<{
-      total: number;
-    }>(),
-    env.DB.prepare(
-      'SELECT patient_name, updated_at FROM auth_cache WHERE id = 1',
-    ).first<{ patient_name: string | null; updated_at: number | null }>(),
-    env.DB.prepare('SELECT patient_name FROM settings WHERE id = 1').first<{
-      patient_name: string | null;
-    }>(),
-    readSyncStatus(env.DB),
+  const [cache, settings, syncStat] = await Promise.all([
+    prefetched && 'cache' in prefetched
+      ? Promise.resolve(prefetched.cache ?? null)
+      : env.DB.prepare(
+          'SELECT patient_name, updated_at FROM auth_cache WHERE id = 1',
+        ).first<{ patient_name: string | null; updated_at: number | null }>(),
+    prefetched && 'settings' in prefetched
+      ? Promise.resolve(prefetched.settings ?? null)
+      : env.DB.prepare('SELECT patient_name FROM settings WHERE id = 1').first<{
+          patient_name: string | null;
+        }>(),
+    prefetched && 'syncStat' in prefetched
+      ? Promise.resolve(prefetched.syncStat ?? null)
+      : readSyncStatus(env.DB),
   ]);
 
   const patientName =
-    settings?.patient_name ||
-    env.PATIENT_NAME ||
-    cache?.patient_name ||
+    cleanPatientName(settings?.patient_name) ||
+    cleanPatientName(env.PATIENT_NAME) ||
+    cleanPatientName(cache?.patient_name) ||
     getReportStrings(lang).defaultPatient;
 
   return {
@@ -287,7 +312,6 @@ async function buildLiveSnapshot(
     timestampMs: latest.timestamp_ms,
     syncedAtMs: syncStat?.last_ok_ms ?? cache?.updated_at ?? null,
     patientName,
-    totalReadings: countRow?.total ?? rows.length,
     syncWarning: syncWarning ?? null,
   };
 }
@@ -301,7 +325,13 @@ export default {
     ctx.waitUntil(
       syncLibreReadings(env)
         .then(async (res) => {
-          console.log('Scheduled LibreLinkUp sync OK:', JSON.stringify(res));
+          console.log(
+            'Scheduled LibreLinkUp sync OK:',
+            JSON.stringify({
+              insertedOrUpdated: res.insertedOrUpdated,
+              region: res.region,
+            }),
+          );
           await recordSyncStatus(env.DB, true);
         })
         .catch(async (err: any) => {
@@ -333,6 +363,7 @@ export default {
     }
 
     if (url.pathname === '/api/status' && request.method === 'GET') {
+      await ensureAuxTables(env.DB);
       const [countRow, syncStat, prefs] = await Promise.all([
         env.DB.prepare(
           'SELECT COUNT(*) as total, MIN(timestamp_ms) as oldest, MAX(timestamp_ms) as newest FROM readings',
@@ -361,6 +392,7 @@ export default {
     }
 
     if (url.pathname === '/api/live' && request.method === 'GET') {
+      await ensureAuxTables(env.DB);
       const force = url.searchParams.get('force') === '1';
       const [syncStat, prefs] = await Promise.all([
         readSyncStatus(env.DB),
@@ -369,26 +401,37 @@ export default {
       const lang =
         url.searchParams.get('lang') ||
         prefs?.lang ||
-        env.DEFAULT_LANG ||
+        sanitizeSecret(env.DEFAULT_LANG, true) ||
         detectLangFromHeader(request.headers.get('Accept-Language')) ||
         'en';
       const timeZone = normalizeTimeZone(
-        url.searchParams.get('tz') || prefs?.timezone || env.TIMEZONE || 'UTC',
+        url.searchParams.get('tz') ||
+          prefs?.timezone ||
+          sanitizeSecret(env.TIMEZONE, true) ||
+          'UTC',
       );
       const lastOk = syncStat?.last_ok_ms ?? 0;
       let syncWarning: string | null = null;
+      let effectiveSyncStat = syncStat;
 
       if (force || Date.now() - lastOk >= 45_000) {
         try {
           await syncLibreReadings(env);
           await recordSyncStatus(env.DB, true);
+          effectiveSyncStat = {
+            last_ok_ms: Date.now(),
+            last_err_ms: null,
+            last_error: null,
+          };
         } catch (err: any) {
           syncWarning = err?.message || String(err);
           await recordSyncStatus(env.DB, false, syncWarning);
         }
       }
 
-      const snapshot = await buildLiveSnapshot(env, lang, syncWarning);
+      const snapshot = await buildLiveSnapshot(env, lang, syncWarning, {
+        syncStat: effectiveSyncStat,
+      });
       if (!snapshot) {
         return jsonResponse(
           { ok: false, error: syncWarning || 'No readings available yet' },
@@ -416,58 +459,97 @@ export default {
     if (url.pathname === '/api/settings' && request.method === 'POST') {
       try {
         const body = (await request.json()) as {
-          urgentLow?: number;
-          targetLow?: number;
-          targetHigh?: number;
-          urgentHigh?: number;
-          patientName?: string;
-          lang?: string;
-          unit?: string;
-          timeZone?: string;
+          urgentLow?: unknown;
+          targetLow?: unknown;
+          targetHigh?: unknown;
+          urgentHigh?: unknown;
+          patientName?: unknown;
+          lang?: unknown;
+          unit?: unknown;
+          timeZone?: unknown;
         };
-        const uLow = Math.round(Number(body.urgentLow ?? 54));
-        const low = Math.round(Number(body.targetLow ?? 70));
-        const high = Math.round(Number(body.targetHigh ?? 180));
-        const uHigh = Math.round(Number(body.urgentHigh ?? 250));
-        const pName =
-          typeof body.patientName === 'string' && body.patientName.trim()
-            ? body.patientName.trim().slice(0, 80)
-            : null;
+
+        const parseStrictInt = (v: unknown): number | null => {
+          if (v === null || v === undefined || v === '') return null;
+          const n = Number(v);
+          return Number.isFinite(n) ? Math.round(n) : null;
+        };
+
+        const uLow = parseStrictInt(body.urgentLow);
+        const low = parseStrictInt(body.targetLow);
+        const high = parseStrictInt(body.targetHigh);
+        const uHigh = parseStrictInt(body.urgentHigh);
 
         if (
-          !Number.isFinite(uLow) ||
-          !Number.isFinite(low) ||
-          !Number.isFinite(high) ||
-          !Number.isFinite(uHigh) ||
+          uLow === null ||
+          low === null ||
+          high === null ||
+          uHigh === null ||
+          uLow < 30 ||
+          uLow > 120 ||
+          low < 40 ||
+          low > 150 ||
+          high < 120 ||
+          high > 400 ||
+          uHigh < 150 ||
+          uHigh > 500 ||
           !(uLow < low && low < high && high < uHigh)
         ) {
           return jsonResponse(
             {
               ok: false,
               error:
-                'Invalid threshold order: Urgent Low < Low < High < Urgent High is required.',
+                'Invalid thresholds: require 30≤UrgentLow≤120, 40≤Low≤150, 120≤High≤400, 150≤UrgentHigh≤500 and UrgentLow < Low < High < UrgentHigh.',
             },
             400,
           );
         }
 
-        await ensureAuxTables(env.DB);
-        await env.DB.prepare(
-          `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
-           VALUES (1, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             urgent_low = excluded.urgent_low,
-             target_low = excluded.target_low,
-             target_high = excluded.target_high,
-             urgent_high = excluded.urgent_high,
-             patient_name = COALESCE(excluded.patient_name, settings.patient_name)`,
-        )
-          .bind(uLow, low, high, uHigh, pName)
-          .run();
+        const hasPatientField = typeof body.patientName === 'string';
+        const pName = hasPatientField
+          ? cleanPatientName(body.patientName as string)
+          : null;
 
-        const cleanLang = body.lang ? getReportStrings(body.lang).langCode : null;
-        const cleanUnit = body.unit ? normalizeUnit(body.unit) : null;
-        const cleanTz = body.timeZone ? normalizeTimeZone(body.timeZone) : null;
+        await ensureAuxTables(env.DB);
+        if (hasPatientField) {
+          await env.DB.prepare(
+            `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
+             VALUES (1, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               urgent_low = excluded.urgent_low,
+               target_low = excluded.target_low,
+               target_high = excluded.target_high,
+               urgent_high = excluded.urgent_high,
+               patient_name = excluded.patient_name`,
+          )
+            .bind(uLow, low, high, uHigh, pName)
+            .run();
+        } else {
+          await env.DB.prepare(
+            `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
+             VALUES (1, ?, ?, ?, ?, NULL)
+             ON CONFLICT(id) DO UPDATE SET
+               urgent_low = excluded.urgent_low,
+               target_low = excluded.target_low,
+               target_high = excluded.target_high,
+               urgent_high = excluded.urgent_high`,
+          )
+            .bind(uLow, low, high, uHigh)
+            .run();
+        }
+
+        const cleanLang =
+          typeof body.lang === 'string' && body.lang.trim()
+            ? getReportStrings(body.lang).langCode
+            : null;
+        const cleanUnit =
+          typeof body.unit === 'string' && body.unit.trim()
+            ? normalizeUnit(body.unit)
+            : null;
+        const cleanTz =
+          typeof body.timeZone === 'string' && body.timeZone.trim()
+            ? normalizeTimeZone(body.timeZone)
+            : null;
 
         if (cleanLang || cleanUnit || cleanTz) {
           await env.DB.prepare(
@@ -504,43 +586,52 @@ export default {
     }
 
     if (url.pathname === '/api/readings' && request.method === 'GET') {
+      const MAX_SPAN_MS = 365 * 86400_000;
+      const nowMs = Date.now();
       const days = clampInt(url.searchParams.get('days'), 30, 1, 365);
       let fromMs = clampInt(
         url.searchParams.get('from'),
-        Date.now() - days * 86400_000,
+        nowMs - days * 86400_000,
         0,
-        Date.now() + 86400_000,
+        nowMs + 86400_000,
       );
       let toMs = clampInt(
         url.searchParams.get('to'),
-        Date.now(),
+        nowMs,
         0,
-        Date.now() + 86400_000,
+        nowMs + 86400_000,
       );
       if (fromMs > toMs) {
         const tmp = fromMs;
         fromMs = toMs;
         toMs = tmp;
       }
+      if (toMs - fromMs > MAX_SPAN_MS) {
+        fromMs = toMs - MAX_SPAN_MS;
+      }
 
-      const rows = await env.DB.prepare(
-        'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC',
-      )
-        .bind(fromMs, toMs)
-        .all<{
-          timestamp_ms: number;
-          value_mg_dl: number;
-          trend_arrow: number | null;
-        }>();
-
-      const cache = await env.DB.prepare(
-        'SELECT patient_name, updated_at FROM auth_cache WHERE id = 1',
-      ).first<{ patient_name: string | null; updated_at: number | null }>();
+      const [rows, cache] = await Promise.all([
+        env.DB.prepare(
+          'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC LIMIT 110000',
+        )
+          .bind(fromMs, toMs)
+          .all<{
+            timestamp_ms: number;
+            value_mg_dl: number;
+            trend_arrow: number | null;
+          }>(),
+        env.DB.prepare(
+          'SELECT patient_name, updated_at FROM auth_cache WHERE id = 1',
+        ).first<{ patient_name: string | null; updated_at: number | null }>(),
+      ]);
 
       return jsonResponse(
         {
           ok: true,
-          patientName: cache?.patient_name || env.PATIENT_NAME || null,
+          patientName:
+            cleanPatientName(cache?.patient_name) ||
+            cleanPatientName(env.PATIENT_NAME) ||
+            null,
           lastSyncMs: cache?.updated_at ?? null,
           readings: (rows.results || []).map((r) => ({
             timestampMs: r.timestamp_ms,
@@ -555,9 +646,8 @@ export default {
     }
 
     if (url.pathname === '/' && request.method === 'GET') {
+      await ensureAuxTables(env.DB);
       const days = clampInt(url.searchParams.get('days'), 14, 1, 365);
-      const toMs = Date.now();
-      const fromMs = toMs - days * 86400_000;
 
       const [settings, prefs, syncStatBefore] = await Promise.all([
         env.DB.prepare(
@@ -576,41 +666,55 @@ export default {
       const lang =
         url.searchParams.get('lang') ||
         prefs?.lang ||
-        env.DEFAULT_LANG ||
+        sanitizeSecret(env.DEFAULT_LANG, true) ||
         detectLangFromHeader(request.headers.get('Accept-Language')) ||
         'en';
       const unit = normalizeUnit(
         url.searchParams.get('unit') ||
           prefs?.unit ||
-          env.DEFAULT_UNIT ||
+          sanitizeSecret(env.DEFAULT_UNIT, true) ||
           'mg/dL',
       );
       const explicitTz =
-        url.searchParams.get('tz') || prefs?.timezone || env.TIMEZONE || '';
+        url.searchParams.get('tz') ||
+        prefs?.timezone ||
+        sanitizeSecret(env.TIMEZONE, true) ||
+        '';
       const tzIsDefault = !explicitTz.trim();
       const timeZone = normalizeTimeZone(explicitTz || 'UTC');
 
-      const defULow = settings?.urgent_low ?? 54;
-      const defLow = settings?.target_low ?? 70;
-      const defHigh = settings?.target_high ?? 180;
-      const defUHigh = settings?.urgent_high ?? 250;
+      const defULow = clampInt(settings?.urgent_low, 54, 30, 120);
+      const defLow = clampInt(settings?.target_low, 70, 40, 150);
+      const defHigh = clampInt(settings?.target_high, 180, 120, 400);
+      const defUHigh = clampInt(settings?.urgent_high, 250, 150, 500);
+      const validDefaults =
+        defULow < defLow && defLow < defHigh && defHigh < defUHigh
+          ? { uLow: defULow, low: defLow, high: defHigh, uHigh: defUHigh }
+          : { uLow: 54, low: 70, high: 180, uHigh: 250 };
 
-      let urgentLow = clampInt(url.searchParams.get('ulow'), defULow, 30, 120);
-      let targetLow = clampInt(url.searchParams.get('low'), defLow, 40, 150);
-      let targetHigh = clampInt(url.searchParams.get('high'), defHigh, 120, 400);
-      let urgentHigh = clampInt(url.searchParams.get('uhigh'), defUHigh, 150, 500);
+      let urgentLow = clampInt(url.searchParams.get('ulow'), validDefaults.uLow, 30, 120);
+      let targetLow = clampInt(url.searchParams.get('low'), validDefaults.low, 40, 150);
+      let targetHigh = clampInt(url.searchParams.get('high'), validDefaults.high, 120, 400);
+      let urgentHigh = clampInt(url.searchParams.get('uhigh'), validDefaults.uHigh, 150, 500);
       if (!(urgentLow < targetLow && targetLow < targetHigh && targetHigh < urgentHigh)) {
-        urgentLow = defULow;
-        targetLow = defLow;
-        targetHigh = defHigh;
-        urgentHigh = defUHigh;
+        urgentLow = validDefaults.uLow;
+        targetLow = validDefaults.low;
+        targetHigh = validDefaults.high;
+        urgentHigh = validDefaults.uHigh;
       }
 
       let initialSyncError: string | null = null;
-      if (Date.now() - (syncStatBefore?.last_ok_ms ?? 0) >= 45_000) {
+      let syncStat = syncStatBefore;
+      const syncFreshWindowMs = days > 30 ? 5 * 60_000 : 45_000;
+      if (Date.now() - (syncStatBefore?.last_ok_ms ?? 0) >= syncFreshWindowMs) {
         try {
           await syncLibreReadings(env);
           await recordSyncStatus(env.DB, true);
+          syncStat = {
+            last_ok_ms: Date.now(),
+            last_err_ms: null,
+            last_error: null,
+          };
         } catch (err: any) {
           initialSyncError = err?.message || String(err);
           console.error('Sync on GET / failed:', initialSyncError);
@@ -618,48 +722,72 @@ export default {
         }
       }
 
-      const [rows, syncStat, cache, liveSnapshot] = await Promise.all([
-        env.DB.prepare(
-          'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC',
-        )
-          .bind(fromMs, toMs)
-          .all<{
-            timestamp_ms: number;
-            value_mg_dl: number;
-            trend_arrow: number | null;
-          }>(),
-        readSyncStatus(env.DB),
+      // Compute time window AFTER sync so newly synced readings are included
+      const toMs = Date.now() + 60_000;
+      const fromMs = Date.now() - days * 86400_000;
+
+      // For >30 day windows, downsample in SQLite to 5-min buckets to stay well within Cloudflare Free Tier 10ms CPU
+      const readingsQuery =
+        days > 30
+          ? env.DB.prepare(
+              `SELECT (timestamp_ms / 300000) * 300000 AS timestamp_ms,
+                      CAST(ROUND(AVG(value_mg_dl)) AS INTEGER) AS value_mg_dl
+               FROM readings
+               WHERE timestamp_ms >= ? AND timestamp_ms <= ?
+               GROUP BY timestamp_ms / 300000
+               ORDER BY timestamp_ms ASC`,
+            )
+          : env.DB.prepare(
+              'SELECT timestamp_ms, value_mg_dl FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC',
+            );
+
+      const [rows, cache] = await Promise.all([
+        readingsQuery.bind(fromMs, toMs).all<{
+          timestamp_ms: number;
+          value_mg_dl: number;
+        }>(),
         env.DB.prepare(
           'SELECT patient_name, updated_at FROM auth_cache WHERE id = 1',
         ).first<{ patient_name: string | null; updated_at: number | null }>(),
-        buildLiveSnapshot(env, lang, initialSyncError),
       ]);
 
-      const queryPatient = url.searchParams.get('patient')?.trim();
+      const liveSnapshot = await buildLiveSnapshot(env, lang, initialSyncError, {
+        cache,
+        settings,
+        syncStat,
+      });
+
+      const queryPatient = cleanPatientName(url.searchParams.get('patient'));
       const patientName =
         queryPatient ||
-        settings?.patient_name ||
-        env.PATIENT_NAME ||
-        cache?.patient_name ||
+        cleanPatientName(settings?.patient_name) ||
+        cleanPatientName(env.PATIENT_NAME) ||
+        cleanPatientName(cache?.patient_name) ||
         getReportStrings(lang).defaultPatient;
+
+      const rawRows = rows.results || [];
+      const mappedReadings = new Array<{ timestampMs: number; valueMgDl: number }>(
+        rawRows.length,
+      );
+      for (let i = 0; i < rawRows.length; i++) {
+        mappedReadings[i] = {
+          timestampMs: rawRows[i].timestamp_ms,
+          valueMgDl: rawRows[i].value_mg_dl,
+        };
+      }
 
       const html = generateDoctorReportHtml({
         patientName,
-        readings: (rows.results || []).map((r) => ({
-          timestampMs: r.timestamp_ms,
-          valueMgDl: r.value_mg_dl,
-          trendArrow: r.trend_arrow ?? undefined,
-        })),
+        readings: mappedReadings,
         thresholds: { urgentLow, targetLow, targetHigh, urgentHigh },
         days,
         fromMs,
-        toMs,
+        toMs: Date.now(),
         lang,
         unit,
         timeZone,
         liveSnapshot,
         interactiveControls: {
-          secretKey: url.searchParams.get('key') || undefined,
           lastSyncMs: syncStat?.last_ok_ms ?? cache?.updated_at ?? null,
           lastError: initialSyncError ?? syncStat?.last_error ?? null,
           tzIsDefault,
@@ -672,6 +800,7 @@ export default {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           ...securityHeaders(),
+          ...htmlCspHeader(),
         },
       });
     }

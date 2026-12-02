@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
@@ -43,14 +43,12 @@ const toggleKnobVariants = cva(
   }
 );
 
-interface ToggleSwitchProps {
-  variant?: string;
-  size?: string;
+interface ToggleSwitchProps extends VariantProps<typeof toggleVariants> {
   className?: string;
   leftLabel?: string;
   rightLabel?: string;
-  checked?: boolean; // Initial state
-  onChange?: (checked: boolean) => void; // pass state to parent
+  checked?: boolean;
+  onChange?: (checked: boolean) => void;
 }
 
 const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
@@ -60,17 +58,21 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   leftLabel,
   rightLabel,
   onChange,
-  checked: initialChecked,
+  checked: controlledChecked,
   ...props
 }) => {
-  const [isChecked, setIsChecked] = useState(initialChecked || false);
+  const [isChecked, setIsChecked] = useState(controlledChecked ?? false);
+
+  useEffect(() => {
+    if (controlledChecked !== undefined) {
+      setIsChecked(controlledChecked);
+    }
+  }, [controlledChecked]);
 
   const handleToggle = () => {
-    setIsChecked((prev) => {
-      const newState = !prev;
-      if (onChange) onChange(newState);
-      return newState;
-    });
+    const newState = !isChecked;
+    setIsChecked(newState);
+    onChange?.(newState);
   };
 
   return (

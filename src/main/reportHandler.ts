@@ -32,7 +32,8 @@ function readHistoryFile(): StoredGlucoseReading[] {
 
 function writeHistoryFileAtomic(readings: StoredGlucoseReading[]): void {
   const filePath = getHistoryFilePath();
-  const tmpPath = `${filePath}.${Date.now()}.tmp`;
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(readings), 'utf8');
   fs.renameSync(tmpPath, filePath);
 }
@@ -142,10 +143,9 @@ export const registerReportHandlers = () => {
         ? safeFileName
         : `${safeFileName}.pdf`;
 
-      const parentWin = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+      const parentWin = BrowserWindow.fromWebContents(event.sender);
       const defaultPath = path.join(app.getPath('documents'), finalFileName);
-
-      const saveRes = await dialog.showSaveDialog(parentWin as BrowserWindow, {
+      const saveOptions: Electron.SaveDialogOptions = {
         title: args.dialogTitle || 'Save Doctor Report as PDF',
         defaultPath,
         filters: [
@@ -154,7 +154,11 @@ export const registerReportHandlers = () => {
             extensions: ['pdf'],
           },
         ],
-      });
+      };
+
+      const saveRes = parentWin
+        ? await dialog.showSaveDialog(parentWin, saveOptions)
+        : await dialog.showSaveDialog(saveOptions);
 
       if (saveRes.canceled || !saveRes.filePath) {
         return { canceled: true };

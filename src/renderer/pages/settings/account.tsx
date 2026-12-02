@@ -23,12 +23,16 @@ export default function SettingsAccountPage() {
         accountId: accountId ?? '',
       });
 
-      if (data === null) {
-        clearSession();
+      if (data && typeof data === 'object' && 'error' in data) {
+        if (data.error === 'UNAUTHORIZED') {
+          clearSession();
+        }
         return;
       }
 
-      setConnection(data);
+      if (data) {
+        setConnection(data);
+      }
     } catch (error) {
       console.log('Unable to getConnection: ', error);
     }
