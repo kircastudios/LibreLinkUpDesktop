@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain } from "electron"
 export const registerLogoutHandler = () => {
   ipcMain.on('logout', () => {
     BrowserWindow.getAllWindows().forEach(window => {
-      if (window.webContents) {
+      if (!window.isDestroyed() && !window.isTrayTooltip && window.webContents) {
         window.webContents.send('logout-event');
         if (!window.isPrimary) {
           window.close();

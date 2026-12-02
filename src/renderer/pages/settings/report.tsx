@@ -352,7 +352,7 @@ export default function SettingsReportPage() {
       <div className="space-y-6 pb-8">
         <div>
           <h2 className="text-lg font-semibold">{t('ReportPageTitle')}</h2>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             {t('ActiveTargetSummary', {
               low: effective.low,
               high: effective.high,
@@ -456,7 +456,7 @@ export default function SettingsReportPage() {
         <div className="rounded-lg border border-border p-4 space-y-4">
           <div>
             <h3 className="text-sm font-semibold">{t('CloudTrackerTitle')}</h3>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               {t('CloudTrackerDesc')}
             </p>
           </div>

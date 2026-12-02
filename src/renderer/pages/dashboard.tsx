@@ -5,14 +5,13 @@ import { useAuthStore } from '@/stores/auth';
 import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
 import { useReportStore } from '@/stores/reportStore';
 import { getCGMGraphData } from '@/lib/linkup';
-import { extractMgDl, extractReadingsFromGraphResponse } from '@/lib/history';
+import { extractMgDl, extractReadingsFromGraphResponse, parseLibreTimestamp } from '@/lib/history';
 import { TrendArrow } from '@/components/ui/trend-arrow';
 import { FileTextIcon, GearIcon } from '@radix-ui/react-icons';
 import { LoadingScreen } from '@/components/ui/loading';
 import { toast } from 'sonner';
 import {
   openNewWindow,
-  setRedirectTo,
   getUserValue,
   getUserUnit,
   getLocalStorageWindowMode,
@@ -180,7 +179,6 @@ export default function DashboardPage() {
   }, []);
 
   const openSettings = (path: string) => {
-    setRedirectTo(path);
     openNewWindow(path, 1024, 768);
   };
 
@@ -209,10 +207,15 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (currentMgDl !== null) {
+      const readingTs = parseLibreTimestamp(
+        graphData?.glucoseMeasurement?.FactoryTimestamp,
+        graphData?.glucoseMeasurement?.Timestamp,
+      );
       dispatchAlert(
         currentMgDl,
         graphData?.targetLow,
         graphData?.targetHigh,
+        readingTs,
       );
     }
   }, [graphData]);

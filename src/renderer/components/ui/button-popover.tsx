@@ -29,7 +29,7 @@ const ButtonPopover = React.forwardRef<HTMLDivElement, ButtonPopoverProps>(
           {...props.contentProps}
         >
           {children.content}
-          <Popover.Close className={cn('font-inherit rounded-full h-6 w-6 inline-flex items-center justify-center text-popover-foreground absolute top-1 right-1')} aria-label="Close">
+          <Popover.Close className={cn('font-inherit rounded-full h-6 w-6 inline-flex items-center justify-center text-popover-foreground absolute top-1 end-1')} aria-label="Close">
           <Cross2Icon />
         </Popover.Close>
           <Popover.Arrow className={cn('fill-current text-popover')} />

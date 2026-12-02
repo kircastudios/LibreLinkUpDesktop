@@ -30,5 +30,5 @@ Spending the extra time up front can help save everyone time in the long run.
 
 ## Contributions
 
-See [`contributing.md`](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/blob/trunk/.github/CONTRIBUTING.md) on how to contribute. Quality PRs are really appreaciated!
+See [`contributing.md`](https://github.com/kircastudios/LibreLinkUpDesktop/blob/trunk/.github/CONTRIBUTING.md) on how to contribute. Quality PRs are really appreaciated!
 

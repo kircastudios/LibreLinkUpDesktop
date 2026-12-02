@@ -14,13 +14,12 @@ import {
 import { useAuthStore } from "@/stores/auth"
 import { countries, languages, themes, resultUnits, windowModes } from "@/config/app"
 import { useTranslation } from "react-i18next"
-import { setRedirectTo, sendRefreshPrimaryWindow, setWindowMode, getLocalStorageWindowMode, getTrayVisibility, setTrayVisibility} from "@/lib/utils"
+import { sendRefreshPrimaryWindow, setWindowMode, getLocalStorageWindowMode, getTrayVisibility, setTrayVisibility} from "@/lib/utils"
 import { useEffect, useState, useCallback  } from 'react';
 
 export default function SettingsGeneralPage() {
   const navigate = useNavigate()
   const { i18n, t } = useTranslation()
-  const theme = localStorage.getItem('vite-ui-theme')
   const language = useAuthStore((state) => state.language)
   const setLanguage = useAuthStore((state) => state.setLanguage)
   const country = useAuthStore((state) => state.country)
@@ -29,11 +28,9 @@ export default function SettingsGeneralPage() {
   const resultUnit = useAuthStore((state) => state.resultUnit)
   const setResultUnit = useAuthStore((state) => state.setResultUnit)
 
-  const { setTheme } = useTheme()
-  const setAndRefreshTheme = (t: ThemeType) => {
-    setTheme(t)
-    setRedirectTo('/settings/general')
-    window.location.reload();
+  const { theme, setTheme } = useTheme()
+  const setAndRefreshTheme = (nextTheme: ThemeType) => {
+    setTheme(nextTheme)
   }
   const setAndRefreshLanguage = (l: string) => {
     i18n.changeLanguage(l)
@@ -89,8 +86,8 @@ export default function SettingsGeneralPage() {
     <SettingsLayout>
       <div className="space-y-6">
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Theme')}</p>
-          <Select onValueChange={setAndRefreshTheme} defaultValue={theme ?? ''}>
+          <p className="text-muted-foreground">{t('Theme')}</p>
+          <Select onValueChange={setAndRefreshTheme} value={theme}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectTheme")} />
             </SelectTrigger>
@@ -105,7 +102,7 @@ export default function SettingsGeneralPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Country')}</p>
+          <p className="text-muted-foreground">{t('Country')}</p>
           <Select onValueChange={handleSetCountry} defaultValue={country ?? ''}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectCountry")} />
@@ -121,7 +118,7 @@ export default function SettingsGeneralPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Language')}</p>
+          <p className="text-muted-foreground">{t('Language')}</p>
           <Select onValueChange={setAndRefreshLanguage} defaultValue={language ?? ''}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectLanguage")} />
@@ -137,7 +134,7 @@ export default function SettingsGeneralPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('WindowMode')}</p>
+          <p className="text-muted-foreground">{t('WindowMode')}</p>
           <Select key={currentWindowMode} onValueChange={handleSetWindowMode} defaultValue={currentWindowMode ?? 'windowed'}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectMode")} />
@@ -153,7 +150,7 @@ export default function SettingsGeneralPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Unit')}</p>
+          <p className="text-muted-foreground">{t('Unit')}</p>
           <Select onValueChange={handleSetResultUnit} defaultValue={resultUnit ?? 'mg/dL'}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectUnit")} />
@@ -169,7 +166,7 @@ export default function SettingsGeneralPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Show glucose values in tray')}</p>
+          <p className="text-muted-foreground">{t('Show glucose values in tray')}</p>
           <ToggleSwitch
             key={toggleSwitchKey}
             checked={trayVisible}

@@ -41,8 +41,8 @@ export async function clearRedirectTo () {
 }
 
 export function sendLogout() {
-  setTrayVisibility(false);
-  window.electron.ipcRenderer.sendMessage('logout')
+  window.electron?.ipcRenderer?.sendMessage('destroy-tray');
+  window.electron.ipcRenderer.sendMessage('logout');
 }
 
 export function sendRefreshAllWindows() {

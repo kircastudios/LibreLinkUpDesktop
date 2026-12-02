@@ -1307,8 +1307,15 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   };
 
   const liveDeltaHtml =
-    live && live.deltaMgDl !== null
-      ? formatDeltaHtml(live.deltaMgDl, live.deltaMinutes ?? 1)
+    live &&
+    typeof live.deltaMgDl === 'number' &&
+    Number.isFinite(live.deltaMgDl)
+      ? formatDeltaHtml(
+          live.deltaMgDl,
+          typeof live.deltaMinutes === 'number' && Number.isFinite(live.deltaMinutes)
+            ? live.deltaMinutes
+            : 1,
+        )
       : escapeHtml(s.liveDeltaPending);
 
   const pageTitle = live && liveTrend
@@ -1565,7 +1572,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             if (trLbl) trLbl.textContent = localizedTrend;
             const deltaEl = document.getElementById('liveDelta');
             if (deltaEl) {
-              if (data.deltaMgDl !== null && data.deltaMgDl !== undefined) {
+              if (typeof data.deltaMgDl === 'number' && Number.isFinite(data.deltaMgDl)) {
                 const sign = data.deltaMgDl > 0 ? '+' : data.deltaMgDl < 0 ? '-' : '';
                 const mag = CFG.unit === 'mmol/L' ? (Math.abs(data.deltaMgDl) / 18.0182).toFixed(1) : String(Math.abs(Math.round(data.deltaMgDl)));
                 deltaEl.replaceChildren(
@@ -1767,8 +1774,12 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     margin-bottom: 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
+  .live-left {
+    min-width: 0;
+  }
   .live-kicker {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     font-size: 11px;

@@ -1,9 +1,12 @@
 {
   "name": "rocks.poopjournal.librelinkupdesktop",
   "version": "0.1.16",
-  "author": {
-    "name": "Yuran Fernando",
-    "email": "yuran93@gmail.com"
+  "author": "Yuran Fernando, Crazy Marvin & Contributors (original), enhanced fork by kircastudios",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/kircastudios/LibreLinkUpDesktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kircastudios/LibreLinkUpDesktop.git"
   },
   "main": "./.erb/dll/main.bundle.dev.js",
   "scripts": {

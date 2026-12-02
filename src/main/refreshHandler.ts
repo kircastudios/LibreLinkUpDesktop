@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain } from "electron"
 export const registerRefreshHandler = () => {
   ipcMain.on('refresh-all', () => {
     BrowserWindow.getAllWindows().forEach(window => {
-      if (window.webContents) {
+      if (!window.isDestroyed() && !window.isTrayTooltip && window.webContents) {
         window.webContents.reload();
       }
     });
@@ -11,7 +11,7 @@ export const registerRefreshHandler = () => {
 
   ipcMain.on('refresh-primary', () => {
     BrowserWindow.getAllWindows().forEach(window => {
-      if (window.isPrimary && window.webContents) {
+      if (!window.isDestroyed() && window.isPrimary && window.webContents) {
         window.webContents.reload();
       }
     });

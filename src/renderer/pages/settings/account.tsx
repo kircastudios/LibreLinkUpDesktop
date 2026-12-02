@@ -46,11 +46,11 @@ export default function SettingsAccountPage() {
     <SettingsLayout>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <p className="text-foreground/30 text-xs mb-2">{t('First Name')}</p>
+          <p className="text-muted-foreground text-xs mb-2">{t('First Name')}</p>
           <Input placeholder={t('First Name')} value={connection?.firstName ?? ''} readOnly />
         </div>
         <div>
-          <p className="text-foreground/30 text-xs mb-2">{t('Last Name')}</p>
+          <p className="text-muted-foreground text-xs mb-2">{t('Last Name')}</p>
           <Input placeholder={t('Last Name')} value={connection?.lastName ?? ''} readOnly />
         </div>
         <div>

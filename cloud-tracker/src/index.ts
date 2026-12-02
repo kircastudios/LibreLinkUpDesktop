@@ -139,7 +139,8 @@ function clampInt(
   min: number,
   max: number,
 ): number {
-  if (raw === null || raw === undefined || raw === '') return fallback;
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'string' && raw.trim() === '') return fallback;
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
@@ -612,7 +613,7 @@ export default {
 
       const [rows, cache] = await Promise.all([
         env.DB.prepare(
-          'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC LIMIT 110000',
+          'SELECT timestamp_ms, value_mg_dl, trend_arrow FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms DESC LIMIT 110001',
         )
           .bind(fromMs, toMs)
           .all<{
@@ -625,6 +626,12 @@ export default {
         ).first<{ patient_name: string | null; updated_at: number | null }>(),
       ]);
 
+      const rawResults = rows.results || [];
+      const truncated = rawResults.length > 110000;
+      const boundedRows = (truncated ? rawResults.slice(0, 110000) : rawResults)
+        .slice()
+        .reverse();
+
       return jsonResponse(
         {
           ok: true,
@@ -633,7 +640,9 @@ export default {
             cleanPatientName(env.PATIENT_NAME) ||
             null,
           lastSyncMs: cache?.updated_at ?? null,
-          readings: (rows.results || []).map((r) => ({
+          truncated,
+          count: boundedRows.length,
+          readings: boundedRows.map((r) => ({
             timestampMs: r.timestamp_ms,
             valueMgDl: r.value_mg_dl,
             trendArrow: r.trend_arrow ?? undefined,
@@ -723,26 +732,27 @@ export default {
       }
 
       // Compute time window AFTER sync so newly synced readings are included
-      const toMs = Date.now() + 60_000;
-      const fromMs = Date.now() - days * 86400_000;
+      const nowMs = Date.now();
+      const toMs = nowMs + 60_000;
+      const fromMs = nowMs - days * 86400_000;
 
       // For >30 day windows, downsample in SQLite to 5-min buckets to stay well within Cloudflare Free Tier 10ms CPU
-      const readingsQuery =
+      const readingsStatement =
         days > 30
           ? env.DB.prepare(
-              `SELECT (timestamp_ms / 300000) * 300000 AS timestamp_ms,
+              `SELECT MAX(?, (timestamp_ms / 300000) * 300000) AS timestamp_ms,
                       CAST(ROUND(AVG(value_mg_dl)) AS INTEGER) AS value_mg_dl
                FROM readings
                WHERE timestamp_ms >= ? AND timestamp_ms <= ?
                GROUP BY timestamp_ms / 300000
                ORDER BY timestamp_ms ASC`,
-            )
+            ).bind(fromMs, fromMs, toMs)
           : env.DB.prepare(
               'SELECT timestamp_ms, value_mg_dl FROM readings WHERE timestamp_ms >= ? AND timestamp_ms <= ? ORDER BY timestamp_ms ASC',
-            );
+            ).bind(fromMs, toMs);
 
       const [rows, cache] = await Promise.all([
-        readingsQuery.bind(fromMs, toMs).all<{
+        readingsStatement.all<{
           timestamp_ms: number;
           value_mg_dl: number;
         }>(),
@@ -782,7 +792,7 @@ export default {
         thresholds: { urgentLow, targetLow, targetHigh, urgentHigh },
         days,
         fromMs,
-        toMs: Date.now(),
+        toMs,
         lang,
         unit,
         timeZone,

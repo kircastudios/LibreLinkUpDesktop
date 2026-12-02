@@ -22,20 +22,18 @@ npm run package-all
 
 Note: Executables can be found in `release/build` folder.
 
-A [release](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/releases)
-should include those executables:
+A [release](https://github.com/kircastudios/LibreLinkUpDesktop/releases)
+should include those executables (configured in `package.json`):
 
 - AppImage
 - snap
 - deb
 - MSI
 - EXE
-- AppX (Windows Store)
-- portable
-- pkg
+- DMG
 
-The ```version``` in the ```package.json```, ```/release/app/package.json```, ```snap/gui/librelinkupdesktop.desktop```, ```snapcraft.yaml``` and ```flathub/rocks.poopjournal.librelinkupdesktop.metainfo.xml``` need to be
-increased ([example PR](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/pull/523/changes)) following the rules of [Semantic Versioning](https://semver.org/).
+The ```version``` in the ```package.json```, ```package-lock.json```, ```release/app/package.json```, ```snap/gui/librelinkupdesktop.desktop```, ```snapcraft.yaml``` and ```flathub/rocks.poopjournal.librelinkupdesktop.metainfo.xml``` need to be
+increased following the rules of [Semantic Versioning](https://semver.org/).
 
 ## Customizing the application
 

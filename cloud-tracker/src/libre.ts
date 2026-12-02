@@ -513,9 +513,8 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   } catch {
     savedPatientName = '';
   }
-  const configuredName = (
-    sanitizeSecret(env.PATIENT_NAME, true).toLowerCase() || savedPatientName
-  );
+  const configuredName =
+    savedPatientName || sanitizeSecret(env.PATIENT_NAME, true).toLowerCase();
   let conn = list.find((c: any) => Boolean(c?.glucoseMeasurement)) || list[0];
   if (list.length > 1 && configuredName) {
     const matched = list.find((c: any) =>

@@ -3,20 +3,35 @@ import path from 'path';
 import { resolveHtmlPath } from './util';
 import { WindowModeManager } from './windowMode';
 
-interface WindowCache {
-  [url: string]: BrowserWindow | undefined;
-}
+const ALLOWED_WINDOW_ROUTES = new Set([
+  '/settings/general',
+  '/settings/alert',
+  '/settings/report',
+  '/settings/account',
+  '/dashboard',
+  '/login',
+]);
 
 export const registerWindowHandlers = () => {
-  const windowCache: WindowCache = {};
+  const windowCache = new Map<string, BrowserWindow>();
 
   const windowModeManager = new WindowModeManager('main-window');
 
-
   // 👉 register window handlers
-  ipcMain.on('open-new-window', (event, url, width, height) => {
+  ipcMain.on('open-new-window', (_event, rawUrl, rawWidth, rawHeight) => {
+    if (typeof rawUrl !== 'string' || !ALLOWED_WINDOW_ROUTES.has(rawUrl)) {
+      return;
+    }
+
+    const safeWidth = Number.isFinite(Number(rawWidth))
+      ? Math.max(400, Math.min(2400, Math.round(Number(rawWidth))))
+      : 1024;
+    const safeHeight = Number.isFinite(Number(rawHeight))
+      ? Math.max(300, Math.min(1800, Math.round(Number(rawHeight))))
+      : 768;
+
     // Check if the window for this URL already exists
-    const existing = windowCache[url];
+    const existing = windowCache.get(rawUrl);
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore();
       existing.show();
@@ -25,8 +40,8 @@ export const registerWindowHandlers = () => {
     }
 
     const newWindow = new BrowserWindow({
-      width,
-      height,
+      width: safeWidth,
+      height: safeHeight,
       webPreferences: {
         webSecurity: false,
         preload: app.isPackaged
@@ -42,14 +57,14 @@ export const registerWindowHandlers = () => {
       return { action: 'deny' };
     });
 
-    newWindow.loadURL(resolveHtmlPath('index.html'));
-    windowCache[url] = newWindow;
-
+    const targetUrl = new URL(resolveHtmlPath('index.html'));
+    targetUrl.searchParams.set('route', rawUrl);
+    newWindow.loadURL(targetUrl.toString());
+    windowCache.set(rawUrl, newWindow);
 
     newWindow.on('closed', () => {
-      windowCache[url] = undefined;
+      windowCache.delete(rawUrl);
     });
-
   });
 
   ipcMain.on(

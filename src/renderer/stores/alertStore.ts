@@ -121,7 +121,7 @@ const useAlertStore = create<AlertSettingsStore>()(
       setCustomTargetHigh: (value: number | null) =>
         set(() => ({ customTargetHigh: value })),
       setUseCustomThresholds: (value: boolean) =>
-        set(() => ({ useCustomThresholds: value })),
+        set(() => ({ useCustomThresholds: value, overrideThreshold: false })),
       setUrgentLowThreshold: (value: number) =>
         set(() => ({ urgentLowThreshold: value })),
       setLowThreshold: (value: number) =>
@@ -140,6 +140,7 @@ const useAlertStore = create<AlertSettingsStore>()(
           ...currentState,
           ...p,
           useCustomThresholds: p.useCustomThresholds ?? p.overrideThreshold ?? false,
+          overrideThreshold: false,
           urgentLowThreshold:
             p.urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow,
           lowThreshold:

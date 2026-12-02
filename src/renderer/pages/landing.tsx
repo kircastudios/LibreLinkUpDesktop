@@ -4,21 +4,48 @@ import { PublicLayout } from "@/layouts/public-layout"
 import { clearRedirectTo, getRedirectTo } from "@/lib/utils"
 import logo from "../../../assets/logo.png"
 
+const ALLOWED_REDIRECT_ROUTES = new Set([
+  '/settings/general',
+  '/settings/alert',
+  '/settings/report',
+  '/settings/account',
+  '/dashboard',
+  '/login',
+])
+
 export default function LandingPage() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const timer = setTimeout(async () => {
-      const redirectTo = await getRedirectTo();
-      if (redirectTo) {
-        navigate(redirectTo)
-        clearRedirectTo();
+    const routeParam = new URLSearchParams(window.location.search).get('route')
+    if (routeParam && ALLOWED_REDIRECT_ROUTES.has(routeParam)) {
+      navigate(routeParam, { replace: true })
+      return
+    }
+
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    ;(async () => {
+      const redirectTo = await getRedirectTo()
+      if (cancelled) return
+      if (redirectTo && ALLOWED_REDIRECT_ROUTES.has(redirectTo)) {
+        clearRedirectTo()
+        navigate(redirectTo, { replace: true })
         return
       }
-      navigate('/login')
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [])
+      timer = setTimeout(() => {
+        if (!cancelled) {
+          navigate('/login', { replace: true })
+        }
+      }, 1000)
+    })()
+
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [navigate])
 
   return (
     <PublicLayout

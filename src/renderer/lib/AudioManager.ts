@@ -12,35 +12,73 @@ export class AudioManager {
     return AudioManager.instance;
   }
 
-  public async playAudio(audioFilePath: string): Promise<void> {
+  private cleanup(): void {
+    if (!this.audioInstance) return;
     try {
+      this.audioInstance.onplay = null;
+      this.audioInstance.onended = null;
+      this.audioInstance.onerror = null;
+      this.audioInstance.pause();
+      this.audioInstance.src = '';
+    } catch {
+      // ignore cleanup failures
+    }
+    this.audioInstance = null;
+  }
 
-      if (this.isPlaying) {
-        console.log("Audio is already playing. Skipping...");
-        return;
-      }
+  public async playAudio(audioFilePath: string): Promise<boolean> {
+    if (this.isPlaying) {
+      return true;
+    }
 
-      this.audioInstance = new Audio(audioFilePath);
+    this.isPlaying = true;
+    this.cleanup();
 
-      this.audioInstance.onplay = () => {
-        this.isPlaying = true;
-        console.log("Audio started playing.");
-      };
+    try {
+      const audio = new Audio(audioFilePath);
+      this.audioInstance = audio;
 
-      this.audioInstance.onended = () => {
-        this.isPlaying = false;
-        console.log("Audio playback finished.");
-      };
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (ok: boolean, clearPlaying: boolean) => {
+          if (clearPlaying) {
+            this.isPlaying = false;
+            this.cleanup();
+          }
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
 
-      this.audioInstance.onerror = () => {
-        this.isPlaying = false;
-        console.error("Audio playback error.");
-      };
+        audio.onplay = () => {
+          finish(true, false);
+        };
 
-      await this.audioInstance.play();
+        audio.onended = () => {
+          finish(true, true);
+        };
+
+        audio.onerror = () => {
+          console.error('Audio playback error.');
+          finish(false, true);
+        };
+
+        audio
+          .play()
+          .then(() => {
+            finish(true, false);
+          })
+          .catch((err) => {
+            console.error('Error playing audio:', err);
+            finish(false, true);
+          });
+      });
     } catch (err) {
-      console.error("Error playing audio:", err);
+      console.error('Error initializing audio:', err);
       this.isPlaying = false;
+      this.cleanup();
+      return false;
     }
   }
 }

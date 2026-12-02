@@ -373,6 +373,7 @@ class TrayManager {
         contextIsolation: true,
       },
     });
+    this.tooltipWindow.isTrayTooltip = true;
 
     // Load the tooltip HTML content
     this.tooltipWindow.loadURL(

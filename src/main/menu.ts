@@ -36,6 +36,17 @@ export default class MenuBuilder {
     return menu
   }
 
+  private getTargetWindow(): BrowserWindow | null {
+    const focused = BrowserWindow.getFocusedWindow();
+    if (focused && !focused.isDestroyed() && !focused.isTrayTooltip) {
+      return focused;
+    }
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      return this.mainWindow;
+    }
+    return null;
+  }
+
   setupDevelopmentEnvironment(): void {
     this.mainWindow.webContents.on('context-menu', (_, props) => {
       const { x, y } = props
@@ -44,7 +55,9 @@ export default class MenuBuilder {
         {
           label: 'Inspect element',
           click: () => {
-            this.mainWindow.webContents.inspectElement(x, y)
+            if (!this.mainWindow.isDestroyed()) {
+              this.mainWindow.webContents.inspectElement(x, y)
+            }
           },
         },
       ]).popup({ window: this.mainWindow })
@@ -99,21 +112,24 @@ export default class MenuBuilder {
           label: 'Reload',
           accelerator: 'Command+R',
           click: () => {
-            this.mainWindow.webContents.reload()
+            const target = this.getTargetWindow()
+            if (target) target.webContents.reload()
           },
         },
         {
           label: 'Toggle Full Screen',
           accelerator: 'Ctrl+Command+F',
           click: () => {
-            this.mainWindow.setFullScreen(!this.mainWindow.isFullScreen())
+            const target = this.getTargetWindow()
+            if (target) target.setFullScreen(!target.isFullScreen())
           },
         },
         {
           label: 'Toggle Developer Tools',
           accelerator: 'Alt+Command+I',
           click: () => {
-            this.mainWindow.webContents.toggleDevTools()
+            const target = this.getTargetWindow()
+            if (target) target.webContents.toggleDevTools()
           },
         },
       ],
@@ -125,7 +141,8 @@ export default class MenuBuilder {
           label: 'Toggle Full Screen',
           accelerator: 'Ctrl+Command+F',
           click: () => {
-            this.mainWindow.setFullScreen(!this.mainWindow.isFullScreen())
+            const target = this.getTargetWindow()
+            if (target) target.setFullScreen(!target.isFullScreen())
           },
         },
       ],
@@ -159,14 +176,11 @@ export default class MenuBuilder {
         label: '&File',
         submenu: [
           {
-            label: '&Open',
-            accelerator: 'Ctrl+O',
-          },
-          {
             label: '&Close',
             accelerator: 'Ctrl+W',
             click: () => {
-              this.mainWindow.close()
+              const target = this.getTargetWindow()
+              if (target) target.close()
             },
           },
         ],
@@ -181,23 +195,24 @@ export default class MenuBuilder {
                   label: '&Reload',
                   accelerator: 'Ctrl+R',
                   click: () => {
-                    this.mainWindow.webContents.reload()
+                    const target = this.getTargetWindow()
+                    if (target) target.webContents.reload()
                   },
                 },
                 {
                   label: 'Toggle &Full Screen',
                   accelerator: 'F11',
                   click: () => {
-                    this.mainWindow.setFullScreen(
-                      !this.mainWindow.isFullScreen()
-                    )
+                    const target = this.getTargetWindow()
+                    if (target) target.setFullScreen(!target.isFullScreen())
                   },
                 },
                 {
                   label: 'Toggle &Developer Tools',
                   accelerator: 'Alt+Ctrl+I',
                   click: () => {
-                    this.mainWindow.webContents.toggleDevTools()
+                    const target = this.getTargetWindow()
+                    if (target) target.webContents.toggleDevTools()
                   },
                 },
               ]
@@ -206,9 +221,8 @@ export default class MenuBuilder {
                   label: 'Toggle &Full Screen',
                   accelerator: 'F11',
                   click: () => {
-                    this.mainWindow.setFullScreen(
-                      !this.mainWindow.isFullScreen()
-                    )
+                    const target = this.getTargetWindow()
+                    if (target) target.setFullScreen(!target.isFullScreen())
                   },
                 },
               ],

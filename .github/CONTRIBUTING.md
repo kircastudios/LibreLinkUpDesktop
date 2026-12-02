@@ -11,7 +11,7 @@ as simple and transparent as possible, whether it's:
 - Becoming a maintainer
 
 Check out the
-[README](https://github.com/Crazy-Marvin/LibreLinkUpDesktop/blob/trunk/README.md)
+[README](https://github.com/kircastudios/LibreLinkUpDesktop/blob/trunk/README.md)
 file for an overview of the project.
 
 ## Any contributions you make will be under the Apache License 2.0

@@ -145,7 +145,7 @@ export default function LoginPage() {
       <div className="flex flex-col items-center p-12">
         <img className="mb-3" src={logo} width={80} />
         <h2 className="font-semibold text-2xl">LibreLinkUpDesktop</h2>
-        <p className="text-gray-400">
+        <p className="text-muted-foreground">
           {t('Welcome')}
         </p>
       </div>
@@ -247,7 +247,7 @@ export default function LoginPage() {
         >
           {{
             trigger: (
-              <button className="ml-auto block mr-5 mb-5 mt-auto hover:bg-white/20 p-2 transition-all border-solid border-[1px] rounded-[20px]">
+              <button className="ml-auto block mr-5 mb-5 mt-auto hover:bg-accent p-2 transition-all border-solid border-[1px] rounded-[20px]">
                 <QuestionMarkIcon className="h-4 w-4" />
               </button>
             ),
@@ -255,7 +255,7 @@ export default function LoginPage() {
               <div>
                 <p className="text font-medium my-2">{t('getCredentialsTitle')}</p>
                 <div>
-                  <ol className="list-decimal pl-4 text-sm">
+                  <ol className="list-decimal ps-4 text-sm">
                     <li>
                     <Trans i18nKey="getCredentialsStep1">
           As sharing person, open your <a href={t('getCredentialsStep1Link')} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800">Libre smartphone app</a>, go to <em>Connected Apps</em>, click on <em>Manage</em> next to LibreLinkUp, click on <em>Add connection</em> and input the details for the account you wish to use with LibreLinkUpDesktop.

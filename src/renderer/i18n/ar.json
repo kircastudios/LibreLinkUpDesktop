@@ -95,7 +95,7 @@
   "ThresholdsResetToast": "تمت إعادة التعيين إلى القيم الافتراضية.",
   "CustomSoundUploadedToast": "تم رفع صوت التنبيه المخصص.",
   "ReportPageTitle": "تقرير الطبيب PDF والمزامنة السحابية 24/7",
-  "ActiveTargetSummary": "النطاق المستهدف: {{low}}–{{high}} mg/dL (حرج: <{{uLow}} / >{{uHigh}} mg/dL)",
+  "ActiveTargetSummary": "النطاق المستهدف: \u2066{{low}}–{{high}} mg/dL\u2069 (حرج: \u2066<{{uLow}} / >{{uHigh}} mg/dL\u2069)",
   "ReportSettingsTitle": "إعدادات التقرير",
   "PatientNameLabel": "اسم المريض",
   "PatientNamePlaceholder": "مثال: اسم المريض",

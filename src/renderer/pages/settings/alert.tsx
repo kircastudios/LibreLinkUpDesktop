@@ -151,7 +151,7 @@ export default function SettingsAlertPage() {
               <h3 className="text-sm font-semibold">
                 {t('CustomAlertThresholdsTitle')}
               </h3>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-muted-foreground">
                 {t('CustomAlertThresholdsDesc')}
               </p>
             </div>
@@ -178,7 +178,7 @@ export default function SettingsAlertPage() {
                     value={uLowStr}
                     onChange={(e) => setULowStr(e.target.value)}
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">
+                  <p className="text-[11px] text-muted-foreground mt-1">
                     ≈ {toMmol(Number(uLowStr))} {t('mmol/L')}
                   </p>
                 </div>
@@ -194,7 +194,7 @@ export default function SettingsAlertPage() {
                     value={lowStr}
                     onChange={(e) => setLowStr(e.target.value)}
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">
+                  <p className="text-[11px] text-muted-foreground mt-1">
                     ≈ {toMmol(Number(lowStr))} {t('mmol/L')}
                   </p>
                 </div>
@@ -210,7 +210,7 @@ export default function SettingsAlertPage() {
                     value={highStr}
                     onChange={(e) => setHighStr(e.target.value)}
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">
+                  <p className="text-[11px] text-muted-foreground mt-1">
                     ≈ {toMmol(Number(highStr))} {t('mmol/L')} ({t('GreenUpToHint')})
                   </p>
                 </div>
@@ -226,7 +226,7 @@ export default function SettingsAlertPage() {
                     value={uHighStr}
                     onChange={(e) => setUHighStr(e.target.value)}
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">
+                  <p className="text-[11px] text-muted-foreground mt-1">
                     ≈ {toMmol(Number(uHighStr))} {t('mmol/L')}
                   </p>
                 </div>
@@ -244,10 +244,10 @@ export default function SettingsAlertPage() {
           )}
         </div>
 
-        <div className="text-gray-400 text-sm">{t('ALERT_DESCRIPTION')}</div>
+        <div className="text-muted-foreground text-sm">{t('ALERT_DESCRIPTION')}</div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Bring Window to Front')}</p>
+          <p className="text-muted-foreground">{t('Bring Window to Front')}</p>
           <ToggleSwitch
             checked={bringToFrontEnabled}
             onChange={(checked) => setBringToFrontEnabled(checked)}
@@ -255,7 +255,7 @@ export default function SettingsAlertPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Flash Window')}</p>
+          <p className="text-muted-foreground">{t('Flash Window')}</p>
           <ToggleSwitch
             checked={flashWindowEnabled}
             onChange={(checked) => setFlashWindowEnabled(checked)}
@@ -263,7 +263,7 @@ export default function SettingsAlertPage() {
         </div>
 
         <div className="flex flex-row justify-between gap-4">
-          <p className="text-gray-400">{t('Play Sound')}</p>
+          <p className="text-muted-foreground">{t('Play Sound')}</p>
           <ToggleSwitch
             checked={audioAlertEnabled}
             onChange={(checked) => setAudioAlertEnabled(checked)}
@@ -272,7 +272,7 @@ export default function SettingsAlertPage() {
 
         {audioAlertEnabled && (
           <div className="flex flex-row justify-between gap-4">
-            <p className="text-gray-400">{t('Use Custom Sound')}</p>
+            <p className="text-muted-foreground">{t('Use Custom Sound')}</p>
             <ToggleSwitch
               checked={useCustomSound}
               onChange={(checked) => setUserCustomSoundEnabled(checked)}
