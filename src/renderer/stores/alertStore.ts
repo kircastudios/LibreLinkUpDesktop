@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
-// Standard international clinical consensus defaults (ATTD / ADA)
+// Standard international clinical consensus defaults (ATTD / ADA: <54, 70-180, >250 mg/dL)
 // Users can enable custom thresholds in Settings -> Alert (e.g. 70-240 mg/dL)
 export const DEFAULT_THRESHOLDS = {
-  urgentLow: 55,
+  urgentLow: 54,
   low: 70,
   high: 180,
   urgentHigh: 250,

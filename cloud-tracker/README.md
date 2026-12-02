@@ -4,7 +4,7 @@ A lightweight, privacy-first **Cloudflare Workers + D1** companion service that 
 
 - **Free Tier Friendly:** ~288 cron invocations/day (Cloudflare Workers Free Tier allows 100,000/day and 5 GB D1 storage).
 - **Worldwide API Support:** Works with all LibreView regions (`global`, `eu`, `eu2`, `us`, `de`, `fr`, `ca`, `ap`, `au`, `jp`, `ae`, `la`) with automatic redirect & JWT region resolution.
-- **Multi-Language, Multi-Unit, Any Timezone:** Supports `en`, `tr`, `de`, `es`, `fr`, `it`, `ru`, `ar` (RTL), `mg/dL` & `mmol/L`, and any IANA timezone (DST-aware).
+- **Multi-Language, Multi-Unit, Any Timezone:** 100% translated across **10 clinical report languages** (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL), `mg/dL` & `mmol/L`, IFCC `mmol/mol` GMI, ATTD/ADA reference bands, automatic first-visit language/timezone detection, and any IANA timezone (DST-exact).
 - **Security Hardened:** Fail-closed `REPORT_SECRET` authentication with SHA-256 constant-time comparison, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, encrypted Cloudflare Secrets for credentials, and zero unauthenticated health-data exposure.
 
 *(Türkçe kurulum rehberi için: [README_TR.md](./README_TR.md))*
@@ -50,7 +50,7 @@ npx wrangler secret put REPORT_SECRET
 
 Optional secrets / vars:
 - `PATIENT_NAME`: Default patient display name on reports
-- `DEFAULT_LANG`: `en`, `tr`, `de`, `es`, `fr`, `it`, `ru`, or `ar`
+- `DEFAULT_LANG`: `en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, or `ar`
 - `DEFAULT_UNIT`: `mg/dL` or `mmol/L`
 - `TIMEZONE`: IANA timezone (e.g. `Europe/Istanbul`, `America/New_York`, `Europe/Berlin`, `Asia/Tokyo`)
 - `LIBRE_VERSION`: Override emulated LibreLinkUp client version (default `4.16.0`)

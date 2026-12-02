@@ -37,6 +37,7 @@ export interface TimeWeightedStats {
   totalWeightMs: number;
   mean: number;
   gmi: number;
+  gmiMmolMol: number;
   sd: number;
   cv: number;
   isStableCv: boolean;
@@ -50,11 +51,11 @@ export interface TimeWeightedStats {
   pctNormal: number;
   pctHigh: number;
   pctVeryHigh: number;
-  stdPctBelow55: number;
+  stdPctBelow54: number;
   stdPctBelow70: number;
   stdPct70to180: number;
-  stdPct181to240: number;
-  stdPctAbove240: number;
+  stdPct181to250: number;
+  stdPctAbove250: number;
 }
 
 const partsFormatterCache = new Map<string, Intl.DateTimeFormat>();
@@ -122,6 +123,20 @@ export function formatSecondaryGlucose(mgdl: number, unit: GlucoseUnit): string 
     return `${Math.round(mgdl)} mg/dL`;
   }
   return `${(mgdl / 18.0182).toFixed(1)} mmol/L`;
+}
+
+function formatBandBelowMax(mgdl: number, unit: GlucoseUnit): string {
+  if (unit === 'mmol/L') {
+    return Math.max(0, Number(formatGlucose(mgdl, 'mmol/L')) - 0.1).toFixed(1);
+  }
+  return String(Math.round(mgdl) - 1);
+}
+
+function formatBandAboveMin(mgdl: number, unit: GlucoseUnit): string {
+  if (unit === 'mmol/L') {
+    return (Number(formatGlucose(mgdl, 'mmol/L')) + 0.1).toFixed(1);
+  }
+  return String(Math.round(mgdl) + 1);
 }
 
 export function getTrendMeta(
@@ -404,6 +419,7 @@ export function computeTimeWeightedStats(
       totalWeightMs: 0,
       mean: 0,
       gmi: 0,
+      gmiMmolMol: 0,
       sd: 0,
       cv: 0,
       isStableCv: true,
@@ -417,11 +433,11 @@ export function computeTimeWeightedStats(
       pctNormal: 0,
       pctHigh: 0,
       pctVeryHigh: 0,
-      stdPctBelow55: 0,
+      stdPctBelow54: 0,
       stdPctBelow70: 0,
       stdPct70to180: 0,
-      stdPct181to240: 0,
-      stdPctAbove240: 0,
+      stdPct181to250: 0,
+      stdPctAbove250: 0,
     };
   }
 
@@ -437,11 +453,11 @@ export function computeTimeWeightedStats(
   let wHigh = 0;
   let wVeryHigh = 0;
 
-  let stdBelow55 = 0;
+  let stdBelow54 = 0;
   let stdBelow70 = 0;
   let std70to180 = 0;
-  let std181to240 = 0;
-  let stdAbove240 = 0;
+  let std181to250 = 0;
+  let stdAbove250 = 0;
 
   for (let i = 0; i < count; i++) {
     const r = sorted[i];
@@ -458,15 +474,16 @@ export function computeTimeWeightedStats(
     else if (r.valueMgDl <= t.urgentHigh) wHigh += w;
     else wVeryHigh += w;
 
-    if (r.valueMgDl < 55) stdBelow55 += w;
+    if (r.valueMgDl < 54) stdBelow54 += w;
     if (r.valueMgDl < 70) stdBelow70 += w;
     else if (r.valueMgDl <= 180) std70to180 += w;
-    else if (r.valueMgDl <= 240) std181to240 += w;
-    else stdAbove240 += w;
+    else if (r.valueMgDl <= 250) std181to250 += w;
+    else stdAbove250 += w;
   }
 
   const mean = weightedSum / totalWeightMs;
   const gmi = 3.31 + 0.02392 * mean;
+  const gmiMmolMol = Math.round(12.71 + 0.26117 * mean);
 
   let weightedVar = 0;
   for (let i = 0; i < count; i++) {
@@ -488,6 +505,7 @@ export function computeTimeWeightedStats(
     totalWeightMs,
     mean,
     gmi,
+    gmiMmolMol,
     sd,
     cv,
     isStableCv: cv <= 36,
@@ -501,11 +519,11 @@ export function computeTimeWeightedStats(
     pctNormal: pct(wNormal),
     pctHigh: pct(wHigh),
     pctVeryHigh: pct(wVeryHigh),
-    stdPctBelow55: pct(stdBelow55),
+    stdPctBelow54: pct(stdBelow54),
     stdPctBelow70: pct(stdBelow70),
     stdPct70to180: pct(std70to180),
-    stdPct181to240: pct(std181to240),
-    stdPctAbove240: pct(stdAbove240),
+    stdPct181to250: pct(std181to250),
+    stdPctAbove250: pct(stdAbove250),
   };
 }
 
@@ -640,22 +658,50 @@ function buildAgpSvg(
   const bandTop = yOf(t.targetHigh);
   const bandBottom = yOf(t.targetLow);
 
-  const yGridSet = new Set<number>([
-    55,
-    70,
-    120,
-    180,
-    240,
-    300,
-    350,
+  const prioritySet = new Set<number>([
     t.urgentLow,
     t.targetLow,
     t.targetHigh,
     t.urgentHigh,
   ]);
+  const refVals = [54, 70, 120, 180, 240, 300, 350];
+  const yGridSet = new Set<number>(prioritySet);
+  if (
+    t.targetHigh !== 180 &&
+    Math.abs(180 - t.targetHigh) >= 18 &&
+    Math.abs(180 - t.urgentHigh) >= 18
+  ) {
+    yGridSet.add(180);
+  }
+  for (const rv of refVals) {
+    let tooClose = false;
+    for (const pv of prioritySet) {
+      if (Math.abs(rv - pv) < 18) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (!tooClose) yGridSet.add(rv);
+  }
   const yGridVals = Array.from(yGridSet)
     .filter((v) => v <= yMax && v >= yMin)
     .sort((a, b) => a - b);
+
+  const labelOrder = [...yGridVals].sort((a, b) => {
+    const pa = prioritySet.has(a) ? 0 : 1;
+    const pb = prioritySet.has(b) ? 0 : 1;
+    return pa !== pb ? pa - pb : b - a;
+  });
+  const drawnLabelYs: number[] = [];
+  const labeledVals = new Set<number>();
+  for (const val of labelOrder) {
+    const y = yOf(val);
+    const minGap = prioritySet.has(val) ? 8.8 : 11.5;
+    if (drawnLabelYs.every((prevY) => Math.abs(y - prevY) >= minGap)) {
+      drawnLabelYs.push(y);
+      labeledVals.add(val);
+    }
+  }
 
   let dataLayers = '';
   const isSingleDay = dayCount <= 1;
@@ -818,9 +864,12 @@ function buildAgpSvg(
               ? '#0f766e'
               : '#e2e8f0';
         const dash = isTarget || isUrgent ? '4,3' : isStd180 ? '2,4' : '2,3';
+        const labelSvg = labeledVals.has(val)
+          ? `<text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" font-size="10" fill="${isTarget ? '#15803d' : isUrgent ? '#b91c1c' : '#64748b'}" font-weight="${isTarget ? '700' : '400'}">${formatGlucose(val, unit)}</text>`
+          : '';
         return `
           <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${stroke}" stroke-width="${isTarget ? 1.3 : 0.85}" stroke-dasharray="${dash}" />
-          <text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" font-size="10" fill="${isTarget ? '#15803d' : isUrgent ? '#b91c1c' : '#64748b'}" font-weight="${isTarget ? '700' : '400'}">${formatGlucose(val, unit)}</text>
+          ${labelSvg}
         `;
       })
       .join('')}
@@ -834,10 +883,10 @@ function buildAgpSvg(
       })
       .join('')}
     ${dataLayers}
-    <text x="${W - padR - 5}" y="${(bandTop + 12).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#15803d" font-weight="700">${escapeHtml(s.targetRangeSvgLabel)} (${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)} ${unit})</text>
+    <text x="${W - padR - 5}" y="${(bandTop + 12).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#15803d" font-weight="700" paint-order="stroke" stroke="rgba(255,255,255,0.92)" stroke-width="3" stroke-linejoin="round">${escapeHtml(s.targetRangeSvgLabel)} (${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)} ${unit})</text>
     ${
-      t.targetHigh !== 180 && 180 <= yMax
-        ? `<text x="${W - padR - 5}" y="${(yOf(180) - 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#0f766e">${escapeHtml(s.stdUpperSvgLabel)} (${formatGlucose(180, unit)})</text>`
+      t.targetHigh !== 180 && 180 <= yMax && Math.abs(yOf(180) - bandTop) >= 16
+        ? `<text x="${W - padR - 5}" y="${(yOf(180) - 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#0f766e" font-weight="600" paint-order="stroke" stroke="rgba(255,255,255,0.92)" stroke-width="2.8" stroke-linejoin="round">${escapeHtml(s.stdUpperSvgLabel)} (${formatGlucose(180, unit)})</text>`
         : ''
     }
   </svg>`;
@@ -855,7 +904,7 @@ function buildDailyMiniCurveSvg(
 ): string {
   const W = 350;
   const H = 88;
-  const padL = 30;
+  const padL = 34;
   const padR = 8;
   const padT = 8;
   const padB = 18;
@@ -921,7 +970,7 @@ function buildDailyMiniCurveSvg(
     <line x1="${padL}" y1="${bandTop.toFixed(1)}" x2="${W - padR}" y2="${bandTop.toFixed(1)}" stroke="#16a34a" stroke-width="0.8" stroke-dasharray="3,2" />
     <line x1="${padL}" y1="${bandBottom.toFixed(1)}" x2="${W - padR}" y2="${bandBottom.toFixed(1)}" stroke="#16a34a" stroke-width="0.8" stroke-dasharray="3,2" />
     <text x="${padL - 4}" y="${(bandTop + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#15803d">${formatGlucose(t.targetHigh, unit)}</text>
-    <text x="${padL - 4}" y="${(bandBottom + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#15803d">${formatGlucose(t.targetLow, unit)}</text>
+    ${Math.abs(bandBottom - bandTop) >= 10 ? `<text x="${padL - 4}" y="${(bandBottom + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#15803d">${formatGlucose(t.targetLow, unit)}</text>` : ''}
     ${[0, 6, 12, 18, 24]
       .map((hr) => {
         const x = (padL + (hr / 24) * plotW).toFixed(1);
@@ -1102,7 +1151,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 0;
-    font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+    font-family: 'Segoe UI', 'Noto Sans', 'Hiragino Sans', 'Yu Gothic', Arial, Helvetica, sans-serif;
     color: #0f172a; background: #ffffff;
     font-size: 11px; line-height: 1.4;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
@@ -1161,6 +1210,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .daily-card-head strong { color: #0f172a; font-size: 10.2px; }
   .daily-card-head span { color: #475569; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
   th, td { border: 1px solid #cbd5e1; padding: 3.5px 4.5px; text-align: center; }
   th { background: #f1f5f9; font-weight: 700; color: #1e293b; }
   td.day-col { text-align: start; font-weight: 600; white-space: nowrap; }
@@ -1176,11 +1227,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   .badge-low { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
   .badge-high { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
   .badge-uhigh { background: #ea580c; color: #fff; }
-  .doctor-notes { border: 1px solid #94a3b8; border-radius: 6px; padding: 7px 10px; margin-top: 10px; page-break-inside: avoid; }
-  .doctor-notes .dn-title { font-size: 10px; font-weight: 700; color: #1e3a8a; margin-bottom: 4px; }
-  .doctor-notes .dn-line { border-bottom: 1px dotted #cbd5e1; height: 18px; }
+  .doctor-notes { border: 1px solid #94a3b8; border-radius: 6px; padding: 6px 10px; margin-top: 8px; page-break-inside: avoid; }
+  .doctor-notes .dn-title { font-size: 10px; font-weight: 700; color: #1e3a8a; margin-bottom: 3px; }
+  .doctor-notes .dn-line { border-bottom: 1px dotted #cbd5e1; height: 15px; }
   .empty-note { padding: 18px; border: 1px dashed #94a3b8; border-radius: 6px; text-align: center; color: #475569; background: #f8fafc; }
-  .footer-note { margin-top: 10px; font-size: 8.8px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; line-height: 1.4; }
+  .footer-note { margin-top: 8px; font-size: 8.6px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 5px; line-height: 1.38; page-break-inside: avoid; }
   .page-break-allow { page-break-inside: auto; }
   .page-break-before { page-break-before: always; }
   tr { page-break-inside: avoid; }
@@ -1223,7 +1274,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     </div>
     <div class="card">
       <div class="label">${escapeHtml(s.estimatedA1c)}</div>
-      <div class="val">${stats.gmi.toFixed(1)}%</div>
+      <div class="val">${stats.gmi.toFixed(1)}% <span style="font-size:10px;font-weight:600;color:#475569;">(${stats.gmiMmolMol} mmol/mol)</span></div>
       <div class="hint">${stats.observedDays < 14 ? `${stats.observedDays.toFixed(1)} ${escapeHtml(s.gmiShortDataHint)}` : escapeHtml(s.gmiStandardHint)}</div>
     </div>
     <div class="card">
@@ -1259,7 +1310,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctVeryLow, s))}</span>
       </div>
       <div class="tir-item">
-        <div><span class="dot" style="background:#ef4444;"></span>${escapeHtml(s.low)} (${formatGlucose(t.urgentLow, unit)}–${formatGlucose(t.targetLow - 1, unit)})</div>
+        <div><span class="dot" style="background:#ef4444;"></span>${escapeHtml(s.low)} (${formatGlucose(t.urgentLow, unit)}–${formatBandBelowMax(t.targetLow, unit)})</div>
         <strong>${stats.pctLow.toFixed(1)}%</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctLow, s))}</span>
       </div>
@@ -1269,7 +1320,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctNormal, s))}</span>
       </div>
       <div class="tir-item">
-        <div><span class="dot" style="background:#f59e0b;"></span>${escapeHtml(s.high)} (${formatGlucose(t.targetHigh + 1, unit)}–${formatGlucose(t.urgentHigh, unit)})</div>
+        <div><span class="dot" style="background:#f59e0b;"></span>${escapeHtml(s.high)} (${formatBandAboveMin(t.targetHigh, unit)}–${formatGlucose(t.urgentHigh, unit)})</div>
         <strong>${stats.pctHigh.toFixed(1)}%</strong>
         <span class="sub-hr">${escapeHtml(formatHoursPerDay(stats.pctHigh, s))}</span>
       </div>
@@ -1280,11 +1331,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       </div>
     </div>
     <div class="std-ref-box">
-      <span><strong>${escapeHtml(s.stdRefLabel)} (${formatGlucose(70, unit)}–${formatGlucose(180, unit)}):</strong> ${stats.stdPct70to180.toFixed(1)}%</span>
-      <span><strong>${formatGlucose(181, unit)}–${formatGlucose(240, unit)} ${unit}:</strong> ${stats.stdPct181to240.toFixed(1)}%</span>
-      <span><strong>&gt;${formatGlucose(240, unit)} ${unit}:</strong> ${stats.stdPctAbove240.toFixed(1)}%</span>
+      <span><strong>${escapeHtml(s.stdRefLabel)} (${formatGlucose(70, unit)}–${formatGlucose(180, unit)}):</strong> ${stats.stdPct70to180.toFixed(1)}% <em>(${escapeHtml(s.stdTirTarget)})</em></span>
+      <span><strong>${formatBandAboveMin(180, unit)}–${formatGlucose(250, unit)} ${unit}:</strong> ${stats.stdPct181to250.toFixed(1)}%</span>
+      <span><strong>&gt;${formatGlucose(250, unit)} ${unit}:</strong> ${stats.stdPctAbove250.toFixed(1)}% <em>(${escapeHtml(s.severeHyperTarget)})</em></span>
       <span><strong>${escapeHtml(s.hypoLabel)} (&lt;${formatGlucose(70, unit)}):</strong> ${stats.stdPctBelow70.toFixed(1)}% <em>(${escapeHtml(s.hypoTarget)})</em></span>
-      <span><strong>${escapeHtml(s.severeHypoLabel)} (&lt;${formatGlucose(55, unit)}):</strong> ${stats.stdPctBelow55.toFixed(1)}% <em>(${escapeHtml(s.severeHypoTarget)})</em></span>
+      <span><strong>${escapeHtml(s.severeHypoLabel)} (&lt;${formatGlucose(54, unit)}):</strong> ${stats.stdPctBelow54.toFixed(1)}% <em>(${escapeHtml(s.severeHypoTarget)})</em></span>
     </div>
   </div>
 
@@ -1310,7 +1361,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <div class="pattern-box">
         <div class="p-title">${escapeHtml(s.hypoSafetyTitle)} (&lt;${formatGlucose(t.targetLow, unit)} ${unit})</div>
         <div>
-          ${escapeHtml(s.totalWord)} <strong>${lowEpisodes.length}</strong> ${escapeHtml(s.eventsWord)} (${nightLowEpisodes.length} ${escapeHtml(s.nightWord.toLowerCase())}, ${lowEpisodes.length - nightLowEpisodes.length} ${escapeHtml(s.dayWord.toLowerCase())})
+          ${escapeHtml(s.totalWord)} <strong>${lowEpisodes.length}</strong> ${escapeHtml(s.eventsWord)} (${nightLowEpisodes.length} ${escapeHtml(s.nightWord)}, ${lowEpisodes.length - nightLowEpisodes.length} ${escapeHtml(s.dayWord)})
           &nbsp;|&nbsp;
           ${escapeHtml(s.urgentWord)} (&lt;${formatGlucose(t.urgentLow, unit)}): <strong style="color:${criticalLowEpisodes.length > 0 ? '#b91c1c' : '#15803d'};">${criticalLowEpisodes.length} ${escapeHtml(s.eventsWord)}</strong>
         </div>

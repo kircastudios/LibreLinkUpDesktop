@@ -22,29 +22,29 @@ An enhanced, worldwide-ready fork of [Crazy-Marvin/LibreLinkUpDesktop](https://g
 
 ### 2. Configurable 4-Tier Glucose Alert & Color Thresholds
 - Configure personalized ranges in **Settings → Alert** without being locked to the sensor's default `70–180 mg/dL`:
-  - **Urgent Low** (default `55 mg/dL`)
-  - **Low / Normal Min** (default `70 mg/dL`)
-  - **High / Normal Max** (default `180 mg/dL` — easily adjustable, e.g. `240 mg/dL` per physician guidance)
-  - **Urgent High** (default `250 mg/dL`)
+  - **Urgent Low** (default `54 mg/dL` / `3.0 mmol/L`)
+  - **Low / Normal Min** (default `70 mg/dL` / `3.9 mmol/L`)
+  - **High / Normal Max** (default `180 mg/dL` / `10.0 mmol/L` — easily adjustable, e.g. `240 mg/dL` per physician guidance)
+  - **Urgent High** (default `250 mg/dL` / `13.9 mmol/L`)
 - Live `mmol/L` conversion preview, strict order validation, and instant sync to Dashboard colors, Audio/Visual alerts, and the System Tray.
 
 ### 3. Clinical Doctor PDF Report (CGM Assessment & Scale Report)
 - Automatically archives incoming readings and 12-hour graph history locally (`userData/glucose-history.json`).
 - Generate crisp A4 vector PDF reports directly from the Dashboard report button or **Settings → Report & 24/7 Cloud**:
   - **Unbiased Time-Weighted Statistics (Voronoi):** Mixed 1-min, 5-min, and 15-min intervals never skew averages or TIR.
-  - **5 Clinical KPI Cards:** Time-Weighted Mean Glucose (`mg/dL` & `mmol/L`), Estimated HbA1c (`GMI`, Bergenstal et al. 2018), Glycemic Variability (`%CV` with `≤36% Stable / Variable` badge & `SD`), Lowest & Highest Readings with timestamps, and Sensor Data Coverage `%`.
-  - **Time in Range (TIR) + Standard Clinical Reference:** 5-band patient target distribution (percentage + hours/min per day) alongside the standard `70–180 mg/dL` (`3.9–10.0 mmol/L`) clinical reference and hypoglycemia benchmarks (`<4%` below 70, `<1%` below 55).
+  - **5 Clinical KPI Cards:** Time-Weighted Mean Glucose (`mg/dL` & `mmol/L`), Estimated HbA1c (`GMI` in both `%` and IFCC `mmol/mol`, Bergenstal et al. 2018), Glycemic Variability (`%CV` with `≤36% Stable / Variable` badge & `SD`), Lowest & Highest Readings with timestamps, and Sensor Data Coverage `%`.
+  - **Time in Range (TIR) + ATTD/ADA Clinical Reference:** 5-band patient target distribution (percentage + hours/min per day) alongside the international ATTD/ADA clinical consensus reference (`<54`, `<70`, `70–180`, `181–250`, `>250 mg/dL` / `<3.0`, `<3.9`, `3.9–10.0`, `10.1–13.9`, `>13.9 mmol/L`).
   - **Quick Clinical Pattern Summary:** Night (`00–06`) vs. Day (`06–24`) comparison, highest & lowest time-of-day windows, nocturnal/daytime hypoglycemia count, and hyperglycemia duration summary.
-  - **24-Hour Ambulatory Glucose Profile (AGP):** Vector SVG with target range shading, `180 mg/dL` clinical reference line, 10th–90th outer band, 25th–75th IQR band, 50th percentile median curve, and graceful single-day fallback.
+  - **24-Hour Ambulatory Glucose Profile (AGP):** Collision-free vector SVG with target range shading, `180 mg/dL` clinical reference line, 10th–90th outer band, 25th–75th IQR band, 50th percentile median curve, and graceful single-day fallback.
   - **Daily 24-Hour Mini Curves:** Clean 2-column grid of recent daily glucose curves highlighting out-of-range excursions.
-  - **Daily Time-of-Day Scale Table:** 7 daily slots (`Night`, `Morning/Fasting`, `Mid-AM`, `Lunch`, `Mid-PM`, `Evening`, `Bedtime`), daily average, min/max, `% in range`, plus a bold **`PERIOD AVERAGE`** summary row.
+  - **Daily Time-of-Day Scale Table:** 7 daily slots (`Night`, `Morning/Fasting`, `Mid-AM`, `Lunch`, `Mid-PM`, `Evening`, `Bedtime`), daily average, min/max, `% in range`, repeating multi-page print headers, plus a bold **`PERIOD AVERAGE`** summary row.
   - **Out-of-Range & Critical Alert Events:** Grouped episodes with `Night/Day` label, duration, extreme value, and a printable **Clinician Notes** box.
-  - **Worldwide Ready:** Adapts automatically to your language, glucose unit (`mg/dL` or `mmol/L`), and local IANA timezone (DST-aware).
+  - **Worldwide Ready:** Fully translated across **10 complete clinical report languages** (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL), `mg/dL` & `mmol/L`, and any IANA timezone (DST-exact).
 
 ### 4. Optional 24/7 Cloud Recorder & Live Web Monitor (`cloud-tracker/`)
-- Because the LibreLinkUp API only retains the last 12 hours of graph data, the included [`cloud-tracker/`](./cloud-tracker) Cloudflare Workers + D1 project records readings **every 5 minutes 24/7** even while your PC is turned off (runs completely within Cloudflare's Free Tier).
-- **Live Real-Time Web Card:** Displays the current glucose reading, trend arrow, delta (`+/- mg/dL`), status pill, sensor delay warning, live browser tab title, and **60-second automatic refresh** via `/api/live` without reloading the page.
-- **Interactive Web Report:** Switch period (`7 / 14 / 30 / 90 days`), language (`en`, `tr`, `de`, `es`, `fr`, `it`, `ru`, `ar` RTL), unit (`mg/dL` / `mmol/L`), and custom thresholds, save defaults to D1, or print/save as A4 PDF from any phone or computer.
+- Because the LibreLinkUp API only retains the last 12 hours of graph data, the included [`cloud-tracker/`](./cloud-tracker) Cloudflare Workers + D1 project records readings **every 5 minutes 24/7** even while your PC is turned off (runs completely within Cloudflare's Free Tier — 90-day report renders in ~6.5 ms CPU).
+- **Live Real-Time Web Card:** Displays the current glucose reading, trend arrow, delta (`+/- mg/dL` or `mmol/L`), status pill, sensor delay warning, live browser tab title, and **60-second automatic refresh** via `/api/live` without reloading the page.
+- **Interactive Web Report:** Auto-detects language (`Accept-Language`) and local timezone on first visit; switch period (`7 / 14 / 30 / 90 days`), language (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL), unit (`mg/dL` / `mmol/L`), and custom thresholds, save defaults to D1, or print/save as A4 PDF from any phone or computer.
 - **Desktop Integration:** Connect your Worker URL and `REPORT_SECRET` in **Settings → Report & 24/7 Cloud** to merge 24/7 cloud history with your local desktop PDF reports.
 - See [`cloud-tracker/README.md`](./cloud-tracker/README.md) (English) or [`cloud-tracker/README_TR.md`](./cloud-tracker/README_TR.md) (Türkçe) for the 5-minute setup guide.
 

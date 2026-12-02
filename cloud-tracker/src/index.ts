@@ -425,7 +425,7 @@ export default {
           unit?: string;
           timeZone?: string;
         };
-        const uLow = Math.round(Number(body.urgentLow ?? 55));
+        const uLow = Math.round(Number(body.urgentLow ?? 54));
         const low = Math.round(Number(body.targetLow ?? 70));
         const high = Math.round(Number(body.targetHigh ?? 180));
         const uHigh = Math.round(Number(body.urgentHigh ?? 250));
@@ -585,7 +585,7 @@ export default {
       const tzIsDefault = !explicitTz.trim();
       const timeZone = normalizeTimeZone(explicitTz || 'UTC');
 
-      const defULow = settings?.urgent_low ?? 55;
+      const defULow = settings?.urgent_low ?? 54;
       const defLow = settings?.target_low ?? 70;
       const defHigh = settings?.target_high ?? 180;
       const defUHigh = settings?.urgent_high ?? 250;

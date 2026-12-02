@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, app } from 'electron';
+import { BrowserWindow, ipcMain, app, shell } from 'electron';
 import path from 'path';
 import { resolveHtmlPath } from './util';
 import { WindowModeManager } from './windowMode';
@@ -16,11 +16,11 @@ export const registerWindowHandlers = () => {
   // 👉 register window handlers
   ipcMain.on('open-new-window', (event, url, width, height) => {
     // Check if the window for this URL already exists
-    if (windowCache[url]) {
-      // Focus the existing window if it exists
-      if (windowCache[url]) {
-        windowCache[url]?.focus();
-      }
+    const existing = windowCache[url];
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
       return;
     }
 
@@ -33,6 +33,13 @@ export const registerWindowHandlers = () => {
           ? path.join(__dirname, 'preload.js')
           : path.join(__dirname, '../../.erb/dll/preload.js'),
       },
+    });
+
+    newWindow.webContents.setWindowOpenHandler((edata) => {
+      if (/^https?:\/\//i.test(edata.url)) {
+        shell.openExternal(edata.url);
+      }
+      return { action: 'deny' };
     });
 
     newWindow.loadURL(resolveHtmlPath('index.html'));
@@ -62,5 +69,5 @@ export const destroyWindowHandlers = () => {
   // 👉 destroy window handlers
   ipcMain.removeAllListeners('open-new-window');
   ipcMain.removeAllListeners('set-window-mode');
-  ipcMain.removeAllListeners('get-window-mode');
+  ipcMain.removeHandler('get-window-mode');
 };

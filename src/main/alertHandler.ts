@@ -38,7 +38,12 @@ const getAudioFilePath = () => {
   };
 };
 
+const MAX_CUSTOM_SOUND_BYTES = 10 * 1024 * 1024;
+
 const uploadCustomAlertSoundFile = (fileData: Array<number>) => {
+  if (!Array.isArray(fileData) || fileData.length === 0 || fileData.length > MAX_CUSTOM_SOUND_BYTES) {
+    throw new Error('Custom alert sound file is empty or exceeds 10 MB limit.');
+  }
   const appDataDir = app.getPath('userData');
   const targetFilePath = path.join(appDataDir, 'custom-alert.mp3');
 
@@ -87,4 +92,6 @@ export const registerAlertHandler = () => {
 export const destroyAlertHandler = () => {
   ipcMain.removeAllListeners("set-custom-sound");
   ipcMain.removeAllListeners("trigger-warning-alerts");
+  ipcMain.removeHandler('get-alert-sound-file');
+  ipcMain.removeHandler('upload-custom-alert-sound');
 }

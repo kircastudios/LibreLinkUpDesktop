@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS auth_cache (
 
 CREATE TABLE IF NOT EXISTS settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  urgent_low INTEGER NOT NULL DEFAULT 55,
+  urgent_low INTEGER NOT NULL DEFAULT 54,
   target_low INTEGER NOT NULL DEFAULT 70,
   target_high INTEGER NOT NULL DEFAULT 180,
   urgent_high INTEGER NOT NULL DEFAULT 250,
@@ -31,17 +31,14 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 INSERT OR IGNORE INTO settings (id, urgent_low, target_low, target_high, urgent_high)
-VALUES (1, 55, 70, 180, 250);
+VALUES (1, 54, 70, 180, 250);
 
 CREATE TABLE IF NOT EXISTS user_prefs (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  lang TEXT NOT NULL DEFAULT 'en',
-  unit TEXT NOT NULL DEFAULT 'mg/dL',
-  timezone TEXT NOT NULL DEFAULT 'UTC'
+  lang TEXT,
+  unit TEXT,
+  timezone TEXT
 );
-
-INSERT OR IGNORE INTO user_prefs (id, lang, unit, timezone)
-VALUES (1, 'en', 'mg/dL', 'UTC');
 
 CREATE TABLE IF NOT EXISTS sync_status (
   id INTEGER PRIMARY KEY CHECK (id = 1),
