@@ -14,6 +14,7 @@ type AlertSettingsStore = {
   bringToFrontEnabled: boolean;
   flashWindowEnabled: boolean;
   audioAlertEnabled: boolean;
+  soundOnlyOnCritical: boolean;
   useCustomSound: boolean;
   overrideThreshold: boolean;
   customTargetLow: number | null;
@@ -26,6 +27,7 @@ type AlertSettingsStore = {
   setBringToFrontEnabled: (value: boolean) => void;
   setFlashWindowEnabled: (value: boolean) => void;
   setAudioAlertEnabled: (value: boolean) => void;
+  setSoundOnlyOnCritical: (value: boolean) => void;
   setUserCustomSoundEnabled: (value: boolean) => void;
   setOverrideThreshold: (value: boolean) => void;
   setCustomTargetLow: (value: number | null) => void;
@@ -36,6 +38,29 @@ type AlertSettingsStore = {
   setHighThreshold: (value: number) => void;
   setUrgentHighThreshold: (value: number) => void;
 };
+
+export type AlertSeverity = 'normal' | 'outOfRange' | 'urgentHigh' | 'urgentLow';
+
+export function evaluateAlertTrigger(
+  glucoseLevel: number,
+  thresholds: { urgentLow: number; low: number; high: number; urgentHigh: number },
+  options: { audioAlertEnabled: boolean; soundOnlyOnCritical: boolean },
+): { severity: AlertSeverity; isCritical: boolean; shouldPlaySound: boolean } {
+  let severity: AlertSeverity = 'normal';
+  if (glucoseLevel < thresholds.urgentLow) {
+    severity = 'urgentLow';
+  } else if (glucoseLevel > thresholds.urgentHigh) {
+    severity = 'urgentHigh';
+  } else if (glucoseLevel < thresholds.low || glucoseLevel > thresholds.high) {
+    severity = 'outOfRange';
+  }
+  const isCritical = severity === 'urgentLow' || severity === 'urgentHigh';
+  const shouldPlaySound =
+    severity !== 'normal' &&
+    options.audioAlertEnabled &&
+    (!options.soundOnlyOnCritical || isCritical);
+  return { severity, isCritical, shouldPlaySound };
+}
 
 export function getEffectiveThresholds(
   store: Pick<
@@ -97,6 +122,7 @@ const useAlertStore = create<AlertSettingsStore>()(
       bringToFrontEnabled: true,
       flashWindowEnabled: true,
       audioAlertEnabled: true,
+      soundOnlyOnCritical: true,
       useCustomSound: false,
       overrideThreshold: false,
       customTargetLow: null,
@@ -112,6 +138,8 @@ const useAlertStore = create<AlertSettingsStore>()(
         set(() => ({ flashWindowEnabled: value })),
       setAudioAlertEnabled: (value: boolean) =>
         set(() => ({ audioAlertEnabled: value })),
+      setSoundOnlyOnCritical: (value: boolean) =>
+        set(() => ({ soundOnlyOnCritical: value })),
       setUserCustomSoundEnabled: (value: boolean) =>
         set(() => ({ useCustomSound: value })),
       setOverrideThreshold: (value: boolean) =>
@@ -139,6 +167,7 @@ const useAlertStore = create<AlertSettingsStore>()(
         return {
           ...currentState,
           ...p,
+          soundOnlyOnCritical: p.soundOnlyOnCritical ?? true,
           useCustomThresholds: p.useCustomThresholds ?? p.overrideThreshold ?? false,
           overrideThreshold: false,
           urgentLowThreshold:

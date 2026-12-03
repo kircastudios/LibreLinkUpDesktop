@@ -22,6 +22,10 @@ import {
   getReportStrings,
   SUPPORTED_REPORT_LANGS,
 } from '../renderer/lib/reportI18n';
+import {
+  DEFAULT_THRESHOLDS,
+  evaluateAlertTrigger,
+} from '../renderer/stores/alertStore';
 import { countries, languages } from '../renderer/config/app';
 
 describe('Worldwide LibreView API & Region Resolution', () => {
@@ -270,7 +274,92 @@ describe('Localization Completeness (15 Desktop + 10 Clinical Report Languages)'
         expect(loc.reportTitle).not.toBe(en.reportTitle);
         expect(loc.periodAvgRow).not.toBe(en.periodAvgRow);
         expect(loc.doctorNotesTitle).not.toBe(en.doctorNotesTitle);
+        expect(loc.localOnlyNotice).not.toBe(en.localOnlyNotice);
       }
     }
+  });
+});
+
+describe('Critical-Only Sound Alerts, Local-Only Report Warning & Language Sync', () => {
+  it('plays audio only on critical low/high when soundOnlyOnCritical is true', () => {
+    const thresholds = { ...DEFAULT_THRESHOLDS };
+
+    // Normal
+    expect(
+      evaluateAlertTrigger(110, thresholds, {
+        audioAlertEnabled: true,
+        soundOnlyOnCritical: true,
+      }),
+    ).toEqual({ severity: 'normal', isCritical: false, shouldPlaySound: false });
+
+    // Non-critical low / high: silent when soundOnlyOnCritical=true, audible when false
+    expect(
+      evaluateAlertTrigger(65, thresholds, {
+        audioAlertEnabled: true,
+        soundOnlyOnCritical: true,
+      }),
+    ).toEqual({ severity: 'outOfRange', isCritical: false, shouldPlaySound: false });
+
+    expect(
+      evaluateAlertTrigger(210, thresholds, {
+        audioAlertEnabled: true,
+        soundOnlyOnCritical: false,
+      }),
+    ).toEqual({ severity: 'outOfRange', isCritical: false, shouldPlaySound: true });
+
+    // Critical low & critical high: always play sound when audioAlertEnabled=true
+    expect(
+      evaluateAlertTrigger(49, thresholds, {
+        audioAlertEnabled: true,
+        soundOnlyOnCritical: true,
+      }),
+    ).toEqual({ severity: 'urgentLow', isCritical: true, shouldPlaySound: true });
+
+    expect(
+      evaluateAlertTrigger(275, thresholds, {
+        audioAlertEnabled: true,
+        soundOnlyOnCritical: true,
+      }),
+    ).toEqual({ severity: 'urgentHigh', isCritical: true, shouldPlaySound: true });
+
+    // Master mute overrides everything
+    expect(
+      evaluateAlertTrigger(42, thresholds, {
+        audioAlertEnabled: false,
+        soundOnlyOnCritical: true,
+      }),
+    ).toEqual({ severity: 'urgentLow', isCritical: true, shouldPlaySound: false });
+  });
+
+  it('includes localized localOnlyNotice footer warning only when localOnlyWarning=true and matches selected language', () => {
+    const base = {
+      patientName: 'Test',
+      readings: [
+        { timestampMs: 0, valueMgDl: 110, source: 'graph' as const },
+        { timestampMs: 300_000, valueMgDl: 120, source: 'graph' as const },
+      ],
+      thresholds: { urgentLow: 54, targetLow: 70, targetHigh: 180, urgentHigh: 250 },
+      days: 1,
+      fromMs: 0,
+      toMs: 300_000,
+      timeZone: 'UTC',
+      generatedAtMs: 300_000,
+    };
+
+    const htmlTrWarn = generateDoctorReportHtml({
+      ...base,
+      lang: 'tr',
+      localOnlyWarning: true,
+    });
+    expect(htmlTrWarn).toContain(getReportStrings('tr').doctorNotesTitle);
+    expect(htmlTrWarn).toContain(getReportStrings('tr').localOnlyNotice);
+
+    const htmlEnNoWarn = generateDoctorReportHtml({
+      ...base,
+      lang: 'en',
+      localOnlyWarning: false,
+    });
+    expect(htmlEnNoWarn).toContain(getReportStrings('en').doctorNotesTitle);
+    expect(htmlEnNoWarn).not.toContain(getReportStrings('en').localOnlyNotice);
   });
 });

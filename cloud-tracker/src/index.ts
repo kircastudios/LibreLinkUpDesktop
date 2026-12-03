@@ -476,68 +476,11 @@ export default {
           return Number.isFinite(n) ? Math.round(n) : null;
         };
 
-        const uLow = parseStrictInt(body.urgentLow);
-        const low = parseStrictInt(body.targetLow);
-        const high = parseStrictInt(body.targetHigh);
-        const uHigh = parseStrictInt(body.urgentHigh);
-
-        if (
-          uLow === null ||
-          low === null ||
-          high === null ||
-          uHigh === null ||
-          uLow < 30 ||
-          uLow > 120 ||
-          low < 40 ||
-          low > 150 ||
-          high < 120 ||
-          high > 400 ||
-          uHigh < 150 ||
-          uHigh > 500 ||
-          !(uLow < low && low < high && high < uHigh)
-        ) {
-          return jsonResponse(
-            {
-              ok: false,
-              error:
-                'Invalid thresholds: require 30≤UrgentLow≤120, 40≤Low≤150, 120≤High≤400, 150≤UrgentHigh≤500 and UrgentLow < Low < High < UrgentHigh.',
-            },
-            400,
-          );
-        }
-
-        const hasPatientField = typeof body.patientName === 'string';
-        const pName = hasPatientField
-          ? cleanPatientName(body.patientName as string)
-          : null;
-
-        await ensureAuxTables(env.DB);
-        if (hasPatientField) {
-          await env.DB.prepare(
-            `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
-             VALUES (1, ?, ?, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET
-               urgent_low = excluded.urgent_low,
-               target_low = excluded.target_low,
-               target_high = excluded.target_high,
-               urgent_high = excluded.urgent_high,
-               patient_name = excluded.patient_name`,
-          )
-            .bind(uLow, low, high, uHigh, pName)
-            .run();
-        } else {
-          await env.DB.prepare(
-            `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
-             VALUES (1, ?, ?, ?, ?, NULL)
-             ON CONFLICT(id) DO UPDATE SET
-               urgent_low = excluded.urgent_low,
-               target_low = excluded.target_low,
-               target_high = excluded.target_high,
-               urgent_high = excluded.urgent_high`,
-          )
-            .bind(uLow, low, high, uHigh)
-            .run();
-        }
+        const hasAnyThreshold =
+          body.urgentLow !== undefined ||
+          body.targetLow !== undefined ||
+          body.targetHigh !== undefined ||
+          body.urgentHigh !== undefined;
 
         const cleanLang =
           typeof body.lang === 'string' && body.lang.trim()
@@ -551,6 +494,81 @@ export default {
           typeof body.timeZone === 'string' && body.timeZone.trim()
             ? normalizeTimeZone(body.timeZone)
             : null;
+
+        await ensureAuxTables(env.DB);
+
+        if (hasAnyThreshold) {
+          const uLow = parseStrictInt(body.urgentLow);
+          const low = parseStrictInt(body.targetLow);
+          const high = parseStrictInt(body.targetHigh);
+          const uHigh = parseStrictInt(body.urgentHigh);
+
+          if (
+            uLow === null ||
+            low === null ||
+            high === null ||
+            uHigh === null ||
+            uLow < 30 ||
+            uLow > 120 ||
+            low < 40 ||
+            low > 150 ||
+            high < 120 ||
+            high > 400 ||
+            uHigh < 150 ||
+            uHigh > 500 ||
+            !(uLow < low && low < high && high < uHigh)
+          ) {
+            return jsonResponse(
+              {
+                ok: false,
+                error:
+                  'Invalid thresholds: require 30≤UrgentLow≤120, 40≤Low≤150, 120≤High≤400, 150≤UrgentHigh≤500 and UrgentLow < Low < High < UrgentHigh.',
+              },
+              400,
+            );
+          }
+
+          const hasPatientField = typeof body.patientName === 'string';
+          const pName = hasPatientField
+            ? cleanPatientName(body.patientName as string)
+            : null;
+
+          if (hasPatientField) {
+            await env.DB.prepare(
+              `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
+               VALUES (1, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 urgent_low = excluded.urgent_low,
+                 target_low = excluded.target_low,
+                 target_high = excluded.target_high,
+                 urgent_high = excluded.urgent_high,
+                 patient_name = excluded.patient_name`,
+            )
+              .bind(uLow, low, high, uHigh, pName)
+              .run();
+          } else {
+            await env.DB.prepare(
+              `INSERT INTO settings (id, urgent_low, target_low, target_high, urgent_high, patient_name)
+               VALUES (1, ?, ?, ?, ?, NULL)
+               ON CONFLICT(id) DO UPDATE SET
+                 urgent_low = excluded.urgent_low,
+                 target_low = excluded.target_low,
+                 target_high = excluded.target_high,
+                 urgent_high = excluded.urgent_high`,
+            )
+              .bind(uLow, low, high, uHigh)
+              .run();
+          }
+        } else if (!cleanLang && !cleanUnit && !cleanTz) {
+          return jsonResponse(
+            {
+              ok: false,
+              error:
+                'No valid settings fields provided (expected thresholds or lang/unit/timeZone).',
+            },
+            400,
+          );
+        }
 
         if (cleanLang || cleanUnit || cleanTz) {
           await env.DB.prepare(

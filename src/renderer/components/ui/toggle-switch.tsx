@@ -48,6 +48,7 @@ interface ToggleSwitchProps extends VariantProps<typeof toggleVariants> {
   leftLabel?: string;
   rightLabel?: string;
   checked?: boolean;
+  disabled?: boolean;
   onChange?: (checked: boolean) => void;
 }
 
@@ -59,6 +60,7 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   rightLabel,
   onChange,
   checked: controlledChecked,
+  disabled = false,
   ...props
 }) => {
   const [isChecked, setIsChecked] = useState(controlledChecked ?? false);
@@ -70,21 +72,23 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   }, [controlledChecked]);
 
   const handleToggle = () => {
+    if (disabled) return;
     const newState = !isChecked;
     setIsChecked(newState);
     onChange?.(newState);
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className={cn("flex items-center gap-2", disabled ? "opacity-50" : "")}>
       {leftLabel && (
         <p className="text-sm">{leftLabel}</p>
       )}
-      <label className="inline-flex items-center cursor-pointer">
+      <label className={cn("inline-flex items-center", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
         <input
           type="checkbox"
           className="sr-only peer"
           checked={isChecked}
+          disabled={disabled}
           onChange={handleToggle}
           {...props}
         />

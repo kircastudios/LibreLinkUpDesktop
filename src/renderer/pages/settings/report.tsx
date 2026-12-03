@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import SettingsLayout from '@/layouts/settings-layout';
 import { Button } from '@/components/ui/button';
@@ -28,12 +29,22 @@ import {
   getTrendMeta,
   normalizeUnit,
 } from '@/lib/reportGenerator';
-import { getReportStrings } from '@/lib/reportI18n';
+import {
+  getReportStrings,
+  SUPPORTED_REPORT_LANGS,
+} from '@/lib/reportI18n';
 import {
   generateDoctorPdf,
   loadGlucoseReadings,
+  openExternalUrl,
+  parseCloudWorkerUrl,
   saveGlucoseReadings,
 } from '@/lib/utils';
+import {
+  CheckCircledIcon,
+  ExclamationTriangleIcon,
+  ExternalLinkIcon,
+} from '@radix-ui/react-icons';
 import { toast } from 'sonner';
 
 function localDateInputToRange(fromStr: string, toStr: string) {
@@ -58,8 +69,24 @@ function localDateInputToRange(fromStr: string, toStr: string) {
     999,
   ).getTime();
   if (fromMs > toMs) {
-    const tmpStart = new Date(toParts[0], (toParts[1] || 1) - 1, toParts[2] || 1, 0, 0, 0, 0).getTime();
-    const tmpEnd = new Date(fromParts[0], (fromParts[1] || 1) - 1, fromParts[2] || 1, 23, 59, 59, 999).getTime();
+    const tmpStart = new Date(
+      toParts[0],
+      (toParts[1] || 1) - 1,
+      toParts[2] || 1,
+      0,
+      0,
+      0,
+      0,
+    ).getTime();
+    const tmpEnd = new Date(
+      fromParts[0],
+      (fromParts[1] || 1) - 1,
+      fromParts[2] || 1,
+      23,
+      59,
+      59,
+      999,
+    ).getTime();
     fromMs = tmpStart;
     toMs = tmpEnd;
   }
@@ -75,26 +102,13 @@ function toLocalInputDate(tsMs: number): string {
   return `${y}-${m}-${day}`;
 }
 
-function parseWorkerUrl(rawUrl: string): { origin: string; embeddedKey: string | null } | null {
-  try {
-    const parsed = new URL(rawUrl.trim());
-    const isHttps = parsed.protocol === 'https:';
-    const isLocalHttp =
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
-    if (!isHttps && !isLocalHttp) return null;
-    const embeddedKey = parsed.searchParams.get('key')?.trim() || null;
-    return { origin: parsed.origin, embeddedKey };
-  } catch {
-    return null;
-  }
-}
-
 export default function SettingsReportPage() {
+  const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const token = useAuthStore((state) => state.token);
   const country = useAuthStore((state) => state.country);
   const accountId = useAuthStore((state) => state.accountId);
+  const authLang = useAuthStore((state) => state.language);
   const resultUnit = useAuthStore((state) => state.resultUnit);
   const alertStore = useAlertStore();
 
@@ -120,7 +134,21 @@ export default function SettingsReportPage() {
 
   const effective = getEffectiveThresholds(alertStore);
   const systemTz = detectSystemTimeZone();
-  const reportStrings = getReportStrings(i18n.language);
+  const selectedAppLang = authLang || i18n.language || 'en';
+  const reportStrings = getReportStrings(selectedAppLang);
+  const reportLangLabel =
+    SUPPORTED_REPORT_LANGS.find((l) => l.code === reportStrings.langCode)
+      ?.label || reportStrings.langCode.toUpperCase();
+
+  const isCloudConnected = Boolean(cloudWorkerUrl.trim());
+  const parsedCloud = parseCloudWorkerUrl(cloudWorkerUrl);
+  const effectiveSecret =
+    cloudApiSecret.trim() || parsedCloud?.embeddedKey || '';
+  const liveReportUrl = parsedCloud
+    ? `${parsedCloud.origin}/?lang=${reportStrings.langCode}${
+        effectiveSecret ? `&key=${encodeURIComponent(effectiveSecret)}` : ''
+      }`
+    : '';
 
   const refreshLocalHistory = async () => {
     const res = await loadGlucoseReadings();
@@ -155,34 +183,27 @@ export default function SettingsReportPage() {
     }
   }, []);
 
-  const handleSyncCloud = async () => {
-    const rawUrl = cloudWorkerUrl.trim();
-    if (!rawUrl) {
-      toast.error(t('CloudUrlMissingError'));
-      return;
-    }
-    const parsedWorker = parseWorkerUrl(rawUrl);
+  const handleSyncLatestCloud = async () => {
+    const parsedWorker = parseCloudWorkerUrl(cloudWorkerUrl);
     if (!parsedWorker) {
       toast.error(t('CloudUrlHttpsError'));
       return;
     }
 
     const baseUrl = parsedWorker.origin;
-    let effectiveSecret = cloudApiSecret.trim();
-    if (!effectiveSecret && parsedWorker.embeddedKey) {
-      effectiveSecret = parsedWorker.embeddedKey;
-      setCloudApiSecret(effectiveSecret);
+    let secret = cloudApiSecret.trim();
+    if (!secret && parsedWorker.embeddedKey) {
+      secret = parsedWorker.embeddedKey;
+      setCloudApiSecret(secret);
     }
-    if (rawUrl !== baseUrl) {
+    if (cloudWorkerUrl.trim() !== baseUrl) {
       setCloudWorkerUrl(baseUrl);
     }
 
     setIsSyncing(true);
     try {
       const headers: Record<string, string> = {};
-      if (effectiveSecret) {
-        headers.Authorization = `Bearer ${effectiveSecret}`;
-      }
+      if (secret) headers.Authorization = `Bearer ${secret}`;
 
       const resp = await axios.get(`${baseUrl}/api/readings?days=90`, {
         headers,
@@ -204,10 +225,7 @@ export default function SettingsReportPage() {
       }
 
       const localRes = await loadGlucoseReadings();
-      const merged = mergeReadings(
-        localRes?.readings || [],
-        cloudReadings,
-      );
+      const merged = mergeReadings(localRes?.readings || [], cloudReadings);
       setReadings(merged);
 
       toast.success(
@@ -287,7 +305,7 @@ export default function SettingsReportPage() {
           ? currentReadings[currentReadings.length - 1]
           : null;
       const latestTrend = latest
-        ? getTrendMeta(latest.trendArrow, i18n.language)
+        ? getTrendMeta(latest.trendArrow, reportStrings.langCode)
         : null;
 
       const html = generateDoctorReportHtml({
@@ -302,9 +320,10 @@ export default function SettingsReportPage() {
         days,
         fromMs,
         toMs,
-        lang: i18n.language,
+        lang: reportStrings.langCode,
         unit: normalizeUnit(resultUnit),
         timeZone: systemTz,
+        localOnlyWarning: !isCloudConnected,
         liveSnapshot:
           latest && latestTrend
             ? {
@@ -318,7 +337,7 @@ export default function SettingsReportPage() {
       });
 
       const dateTag = toLocalInputDate(Date.now());
-      const defaultFileName = `CGM_Doctor_Report_${dateTag}.pdf`;
+      const defaultFileName = `CGM_Doctor_Report_${reportStrings.langCode.toUpperCase()}_${dateTag}.pdf`;
       const result = await generateDoctorPdf(
         html,
         defaultFileName,
@@ -349,9 +368,9 @@ export default function SettingsReportPage() {
 
   return (
     <SettingsLayout>
-      <div className="space-y-6 pb-8">
+      <div className="space-y-5 pb-8">
         <div>
-          <h2 className="text-lg font-semibold">{t('ReportPageTitle')}</h2>
+          <h2 className="text-lg font-semibold">{t('DoctorReportPageTitle')}</h2>
           <p className="text-xs text-muted-foreground mt-1">
             {t('ActiveTargetSummary', {
               low: effective.low,
@@ -365,8 +384,64 @@ export default function SettingsReportPage() {
           </p>
         </div>
 
+        {!isCloudConnected ? (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2 text-xs text-amber-900 dark:text-amber-200">
+            <div className="flex items-start gap-2.5">
+              <ExclamationTriangleIcon className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">{t('LocalOnlyWarningTitle')}</p>
+                <p className="opacity-90">{t('LocalOnlyWarningDesc')}</p>
+              </div>
+            </div>
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => navigate('/settings/cloud')}
+              >
+                {t('OpenCloudWizardBtn')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-medium">
+              <CheckCircledIcon className="h-4 w-4 shrink-0" />
+              <span>{t('CloudConnectedBarText')}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleSyncLatestCloud}
+                disabled={isSyncing}
+              >
+                {isSyncing ? t('SyncingBtn') : t('SyncLatestFromCloudBtn')}
+              </Button>
+              {liveReportUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openExternalUrl(liveReportUrl)}
+                >
+                  {t('OpenLiveCloudReportBtn')}
+                  <ExternalLinkIcon className="ms-1.5 h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="rounded-lg border border-border p-4 space-y-4">
-          <h3 className="text-sm font-semibold">{t('ReportSettingsTitle')}</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">{t('ReportSettingsTitle')}</h3>
+            <span className="text-[11px] rounded-full bg-muted px-2.5 py-0.5 text-muted-foreground">
+              {t('ReportLanguageBadge', { lang: reportLangLabel })}
+            </span>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -450,47 +525,6 @@ export default function SettingsReportPage() {
             className="w-full"
           >
             {isGenerating ? t('GeneratingPdf') : t('GenerateDoctorPdfBtn')}
-          </Button>
-        </div>
-
-        <div className="rounded-lg border border-border p-4 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold">{t('CloudTrackerTitle')}</h3>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t('CloudTrackerDesc')}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <p className="text-foreground/60 text-xs mb-1">
-                {t('CloudWorkerUrlLabel')}
-              </p>
-              <Input
-                placeholder="https://librelinkup-cloud-tracker.your-subdomain.workers.dev"
-                value={cloudWorkerUrl}
-                onChange={(e) => setCloudWorkerUrl(e.target.value)}
-              />
-            </div>
-            <div>
-              <p className="text-foreground/60 text-xs mb-1">
-                {t('CloudApiSecretLabel')}
-              </p>
-              <Input
-                type="password"
-                placeholder={t('CloudApiSecretPlaceholder')}
-                value={cloudApiSecret}
-                onChange={(e) => setCloudApiSecret(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <Button
-            variant="outline"
-            onClick={handleSyncCloud}
-            disabled={isSyncing}
-          >
-            {isSyncing ? t('SyncingBtn') : t('TestAndSyncCloudBtn')}
           </Button>
         </div>
       </div>

@@ -229,8 +229,16 @@ export default function LoginPage() {
                 )}
               />
             </div>
-            <div className="flex justify-center mt-20">
+            <div className="flex flex-col items-center gap-3 mt-16">
               <Button type="submit" className="w-48">{ t('Login') }</Button>
+              <Button
+                type="button"
+                variant="link"
+                className="text-xs text-muted-foreground"
+                onClick={() => navigate('/onboarding')}
+              >
+                {t('RunSetupWizardBtn')}
+              </Button>
             </div>
           </div>
         </form>

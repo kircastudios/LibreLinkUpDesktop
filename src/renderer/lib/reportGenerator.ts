@@ -30,6 +30,7 @@ export interface DoctorReportInput {
   timeZone?: string;
   generatedAtMs?: number;
   liveSnapshot?: LiveSnapshot | null;
+  localOnlyWarning?: boolean;
 }
 
 export interface TimeWeightedStats {
@@ -1597,6 +1598,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   <div class="footer-note">
     <div><strong>${escapeHtml(s.methodologyLabel)}</strong> ${escapeHtml(s.methodologyText)}</div>
     <div><strong>${escapeHtml(s.thresholdsLabel)}</strong> ${escapeHtml(s.urgentLow)} ${ltr(`&lt;${formatGlucose(t.urgentLow, unit)}`)} | ${escapeHtml(s.normal)} ${ltr(escapeHtml(targetRangeFormatted))} | ${escapeHtml(s.urgentHigh)} ${ltr(`&gt;${formatGlucose(t.urgentHigh, unit)} ${unit}`)}. ${escapeHtml(s.disclaimerText)}</div>
+    ${input.localOnlyWarning ? `<div style="margin-top:4px;color:#92400e;font-weight:600;">${escapeHtml(s.localOnlyNotice)}</div>` : ''}
   </div>
 </div>
 </body>

@@ -23,6 +23,7 @@ export default function SettingsAlertPage() {
     bringToFrontEnabled,
     flashWindowEnabled,
     audioAlertEnabled,
+    soundOnlyOnCritical,
     useCustomSound,
     useCustomThresholds,
     urgentLowThreshold,
@@ -32,6 +33,7 @@ export default function SettingsAlertPage() {
     setBringToFrontEnabled,
     setFlashWindowEnabled,
     setAudioAlertEnabled,
+    setSoundOnlyOnCritical,
     setUserCustomSoundEnabled,
     setUseCustomThresholds,
     setUrgentLowThreshold,
@@ -269,6 +271,24 @@ export default function SettingsAlertPage() {
             onChange={(checked) => setAudioAlertEnabled(checked)}
           />
         </div>
+
+        {audioAlertEnabled && (
+          <div className="flex flex-row items-center justify-between gap-4">
+            <div>
+              <p className="text-muted-foreground">{t('SoundOnlyOnCritical')}</p>
+              <p className="text-xs text-muted-foreground/80">
+                {t('SoundOnlyOnCriticalDesc', {
+                  uLow: urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow,
+                  uHigh: urgentHighThreshold ?? DEFAULT_THRESHOLDS.urgentHigh,
+                })}
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={soundOnlyOnCritical ?? true}
+              onChange={(checked) => setSoundOnlyOnCritical(checked)}
+            />
+          </div>
+        )}
 
         {audioAlertEnabled && (
           <div className="flex flex-row justify-between gap-4">

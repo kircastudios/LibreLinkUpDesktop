@@ -2,11 +2,11 @@ import { Button } from '@/components/ui/button';
 import { BaseLayout } from '@/layouts/base-layout';
 import { cn } from '@/lib/utils';
 import {
-  ArrowLeftIcon,
   MixerVerticalIcon,
   PersonIcon,
   BellIcon,
   FileTextIcon,
+  GlobeIcon,
 } from '@radix-ui/react-icons';
 import { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -70,9 +70,14 @@ export default function SettingsLayout({ children }: Props) {
             icon={<BellIcon className="me-3" />}
           />
           <SidebarButton
-            label={t('ReportAndCloud')}
+            label={t('DoctorReport')}
             url="/settings/report"
             icon={<FileTextIcon className="me-3" />}
+          />
+          <SidebarButton
+            label={t('Cloud247')}
+            url="/settings/cloud"
+            icon={<GlobeIcon className="me-3" />}
           />
           <SidebarButton
             label={t('Account')}

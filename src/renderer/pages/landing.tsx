@@ -2,13 +2,16 @@ import { useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import { PublicLayout } from "@/layouts/public-layout"
 import { clearRedirectTo, getRedirectTo } from "@/lib/utils"
+import { useAuthStore } from "@/stores/auth"
 import logo from "../../../assets/logo.png"
 
 const ALLOWED_REDIRECT_ROUTES = new Set([
   '/settings/general',
   '/settings/alert',
   '/settings/report',
+  '/settings/cloud',
   '/settings/account',
+  '/onboarding',
   '/dashboard',
   '/login',
 ])
@@ -36,9 +39,16 @@ export default function LandingPage() {
       }
       timer = setTimeout(() => {
         if (!cancelled) {
-          navigate('/login', { replace: true })
+          const { token, onboardingCompleted } = useAuthStore.getState()
+          if (token) {
+            navigate('/dashboard', { replace: true })
+          } else if (!onboardingCompleted) {
+            navigate('/onboarding', { replace: true })
+          } else {
+            navigate('/login', { replace: true })
+          }
         }
-      }, 1000)
+      }, 800)
     })()
 
     return () => {

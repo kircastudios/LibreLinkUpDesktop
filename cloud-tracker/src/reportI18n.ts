@@ -99,6 +99,7 @@ export interface ReportLocaleStrings {
   methodologyText: string;
   thresholdsLabel: string;
   disclaimerText: string;
+  localOnlyNotice: string;
   trends: Record<1 | 2 | 3 | 4 | 5, string>;
   liveKicker: string;
   liveDelayed15: string;
@@ -261,6 +262,8 @@ const EN: ReportLocaleStrings = {
   thresholdsLabel: 'Thresholds:',
   disclaimerText:
     'This document is a statistical summary of CGM data; diagnosis and therapy changes must be guided by a qualified healthcare professional.',
+  localOnlyNotice:
+    'Data Source Notice: 24/7 cloud recording is not enabled; readings in this report were saved only while the desktop app was running, so data may have gaps for times the app was closed.',
   trends: {
     1: 'Falling Quickly',
     2: 'Falling',
@@ -429,6 +432,8 @@ const TR: ReportLocaleStrings = {
   thresholdsLabel: 'Eşikler:',
   disclaimerText:
     'Bu belge sürekli glikoz izlem (CGM) verilerinin istatistiksel özetidir; tanı ve tedavi değişikliği hekim değerlendirmesi ile yapılmalıdır.',
+  localOnlyNotice:
+    'Veri Kaynağı Notu: 7/24 bulut kaydı kapalı olduğundan veriler yalnızca masaüstü programı açıkken kaydedilmiştir; program kapatıldığında kayıt yapılmadığı için veriler eksik ve kesik olabilir.',
   trends: {
     1: 'Hızla Düşüyor',
     2: 'Düşüyor',
@@ -597,6 +602,8 @@ const DE: ReportLocaleStrings = {
   thresholdsLabel: 'Grenzwerte:',
   disclaimerText:
     'Dieses Dokument ist eine statistische Zusammenfassung von CGM-Daten; Diagnosen und Therapieänderungen müssen ärztlich begleitet werden.',
+  localOnlyNotice:
+    'Hinweis zur Datenquelle: Die 24/7-Cloud-Aufzeichnung ist deaktiviert. Werte wurden nur bei geöffneter Desktop-App gespeichert; bei geschlossener App können Lücken entstehen.',
   trends: {
     1: 'Stark fallend',
     2: 'Fallend',
@@ -765,6 +772,8 @@ const ES: ReportLocaleStrings = {
   thresholdsLabel: 'Umbrales:',
   disclaimerText:
     'Este documento es un resumen estadístico de datos MCG; el diagnóstico y los cambios de tratamiento deben ser indicados por un profesional sanitario.',
+  localOnlyNotice:
+    'Aviso de origen de datos: el registro en la nube 24/7 está desactivado; las lecturas solo se guardaron mientras la aplicación estuvo abierta y puede haber datos incompletos o con pausas cuando estuvo cerrada.',
   trends: {
     1: 'Bajando rápido',
     2: 'Bajando',
@@ -933,6 +942,8 @@ const FR: ReportLocaleStrings = {
   thresholdsLabel: 'Seuils :',
   disclaimerText:
     'Ce document est une synthèse statistique des données MCG ; tout diagnostic ou ajustement de traitement doit être validé par un professionnel de santé.',
+  localOnlyNotice:
+    'Source des données : l’enregistrement cloud 24/7 est désactivé ; les mesures ont été enregistrées uniquement lorsque l’application était ouverte, des lacunes peuvent donc exister lors des fermetures.',
   trends: {
     1: 'Baisse rapide',
     2: 'En baisse',
@@ -1101,6 +1112,8 @@ const IT: ReportLocaleStrings = {
   thresholdsLabel: 'Soglie:',
   disclaimerText:
     'Questo documento è un riepilogo statistico dei dati CGM; diagnosi e modifiche terapeutiche devono essere valutate dal medico curante.',
+  localOnlyNotice:
+    'Nota sull’origine dei dati: la registrazione cloud 24/7 non è attiva; i valori sono stati salvati solo con l’app aperta e potrebbero esserci interruzioni quando l’app era chiusa.',
   trends: {
     1: 'In rapido calo',
     2: 'In calo',
@@ -1269,6 +1282,8 @@ const PT: ReportLocaleStrings = {
   thresholdsLabel: 'Limites:',
   disclaimerText:
     'Este documento é um resumo estatístico dos dados CGM; diagnóstico e ajustes de tratamento devem ser orientados por um profissional de saúde.',
+  localOnlyNotice:
+    'Aviso de origem dos dados: a gravação na nuvem 24/7 está desativada; as leituras foram salvas apenas enquanto o aplicativo esteve aberto, podendo haver lacunas quando fechado.',
   trends: {
     1: 'Caindo rápido',
     2: 'Caindo',
@@ -1437,6 +1452,8 @@ const RU: ReportLocaleStrings = {
   thresholdsLabel: 'Пороги:',
   disclaimerText:
     'Этот документ является статистической сводкой данных НМГ; диагноз и коррекцию лечения определяет лечащий врач.',
+  localOnlyNotice:
+    'Примечание об источнике данных: облачная запись 24/7 отключена; показания сохранялись только при открытом приложении, поэтому во время закрытия программы возможны пропуски.',
   trends: {
     1: 'Быстро падает',
     2: 'Падает',
@@ -1605,6 +1622,8 @@ const JA: ReportLocaleStrings = {
   thresholdsLabel: '設定閾値:',
   disclaimerText:
     '本書はCGMデータの統計サマリーです。診断および治療方針の変更は必ず担当医師にご相談ください。',
+  localOnlyNotice:
+    'データ記録に関する注意：24時間クラウド記録が無効なため、デスクトップアプリ起動中のデータのみが保存されています。アプリ終了中の測定値は欠損している可能性があります。',
   trends: {
     1: '急降下',
     2: '下降',
@@ -1774,6 +1793,8 @@ const AR: ReportLocaleStrings = {
   thresholdsLabel: 'الحدود:',
   disclaimerText:
     'هذا المستند ملخص إحصائي لبيانات CGM؛ يجب أن يتم التشخيص أو تعديل العلاج تحت إشراف طبيب مختص.',
+  localOnlyNotice:
+    'تنبيه مصدر البيانات: التسجيل السحابي 24/7 غير مفعّل؛ تم حفظ القراءات فقط أثناء تشغيل التطبيق على الحاسوب، لذا قد توجد فجوات أو نقص في البيانات عند إغلاقه.',
   trends: {
     1: 'ينخفض بسرعة',
     2: 'ينخفض',

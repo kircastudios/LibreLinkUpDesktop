@@ -1,13 +1,16 @@
 import { useCallback, useRef } from 'react';
 import { getAlertSoundFile, triggerWarningAlert } from '@/lib/utils';
 import { AudioManager } from '@/lib/AudioManager';
-import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
+import {
+  AlertSeverity,
+  evaluateAlertTrigger,
+  getEffectiveThresholds,
+  useAlertStore,
+} from '@/stores/alertStore';
 
 const STALE_READING_MS = 30 * 60 * 1000;
 const NORMAL_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const URGENT_LOW_COOLDOWN_MS = 2 * 60 * 1000;
-
-type AlertSeverity = 'normal' | 'outOfRange' | 'urgentLow';
 
 export const useGlucoseAlerts = () => {
   const store = useAlertStore();
@@ -15,6 +18,7 @@ export const useGlucoseAlerts = () => {
     bringToFrontEnabled,
     flashWindowEnabled,
     audioAlertEnabled,
+    soundOnlyOnCritical,
     useCustomSound,
   } = store;
 
@@ -38,22 +42,12 @@ export const useGlucoseAlerts = () => {
       try {
         if (!Number.isFinite(glucoseLevel)) return;
 
-        const { urgentLow, low, high, urgentHigh } = getEffectiveThresholds(
-          store,
-          targetLow,
-          targetHigh,
+        const thresholds = getEffectiveThresholds(store, targetLow, targetHigh);
+        const { severity, isCritical, shouldPlaySound } = evaluateAlertTrigger(
+          glucoseLevel,
+          thresholds,
+          { audioAlertEnabled, soundOnlyOnCritical },
         );
-
-        let severity: AlertSeverity = 'normal';
-        if (glucoseLevel < urgentLow) {
-          severity = 'urgentLow';
-        } else if (
-          glucoseLevel < low ||
-          glucoseLevel > high ||
-          glucoseLevel > urgentHigh
-        ) {
-          severity = 'outOfRange';
-        }
 
         if (severity === 'normal') {
           alertStateRef.current = {
@@ -86,8 +80,7 @@ export const useGlucoseAlerts = () => {
           severity === 'urgentLow'
             ? URGENT_LOW_COOLDOWN_MS
             : NORMAL_ALERT_COOLDOWN_MS;
-        const escalated =
-          severity === 'urgentLow' && prev.lastSeverity !== 'urgentLow';
+        const escalated = isCritical && prev.lastSeverity !== severity;
 
         if (
           !escalated &&
@@ -108,7 +101,7 @@ export const useGlucoseAlerts = () => {
           flashWindowEnabled,
         });
 
-        if (audioAlertEnabled) {
+        if (shouldPlaySound) {
           const paths = await getAlertSoundFile();
           const audioManager = AudioManager.getInstance();
 
@@ -129,6 +122,7 @@ export const useGlucoseAlerts = () => {
       bringToFrontEnabled,
       flashWindowEnabled,
       audioAlertEnabled,
+      soundOnlyOnCritical,
       useCustomSound,
       store.useCustomThresholds,
       store.urgentLowThreshold,

@@ -13,6 +13,8 @@ import { registerRefreshHandler, destroyRefreshHandler } from "./refreshHandler"
 import { registerAlertHandler, destroyAlertHandler } from "./alertHandler";
 import { registerTrayHandler, destroyTrayHandler, setTrayMainWindow } from "./trayHandler";
 import { registerReportHandlers, destroyReportHandlers } from "./reportHandler";
+import { registerStartupHandler, destroyStartupHandler } from "./startupHandler";
+import { registerCloudflareHandlers, destroyCloudflareHandlers } from "./cloudflareHandler";
 import { destroyTray } from './../renderer/lib/trayManager';
 
 // class AppUpdater {
@@ -168,8 +170,8 @@ const getWindowOptions = (windowMode: 'overlay' | 'windowed' | 'overlayTranspare
   if (windowMode === 'overlayTransparent') {
     return {
       ...baseOptions,
-      width: 200,
-      height: 45,
+      width: 240,
+      height: 48,
       alwaysOnTop: true,
       frame: false,
       transparent: true,
@@ -205,6 +207,8 @@ app.on('will-quit', () => {
   destroyAlertHandler();
   destroyTrayHandler();
   destroyReportHandlers();
+  destroyStartupHandler();
+  destroyCloudflareHandlers();
   destroyTray();
 });
 
@@ -239,5 +243,7 @@ registerRefreshHandler();
 registerAlertHandler();
 registerTrayHandler();
 registerReportHandlers();
+registerStartupHandler();
+registerCloudflareHandlers();
 
 export const getMainWindow = () => mainWindow;

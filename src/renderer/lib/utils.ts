@@ -179,3 +179,122 @@ export async function generateDoctorPdf(
     pdfFilterName,
   });
 }
+
+export async function getAutoLaunch(): Promise<{
+  supported: boolean;
+  enabled: boolean;
+  isPackaged?: boolean;
+}> {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('get-auto-launch');
+  }
+  return { supported: false, enabled: false };
+}
+
+export async function setAutoLaunch(enabled: boolean): Promise<{
+  ok: boolean;
+  supported: boolean;
+  enabled: boolean;
+  error?: string;
+}> {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('set-auto-launch', enabled);
+  }
+  return { ok: false, supported: false, enabled: false };
+}
+
+export async function openExternalUrl(url: string): Promise<boolean> {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('open-external-url', url);
+  }
+  return false;
+}
+
+export async function verifyCloudflareToken(apiToken: string): Promise<{
+  ok: boolean;
+  accounts?: Array<{ id: string; name: string; subdomain: string | null }>;
+  error?: string;
+}> {
+  return await window.electron.ipcRenderer.invoke('cloudflare-verify-token', {
+    apiToken,
+  });
+}
+
+export async function deployCloudflareWorker(payload: {
+  apiToken: string;
+  accountId: string;
+  subdomain?: string;
+  scriptName?: string;
+  libreEmail: string;
+  librePassword: string;
+  libreRegion?: string;
+  reportSecret: string;
+  patientName?: string;
+  lang?: string;
+  unit?: string;
+  timeZone?: string;
+  thresholds?: {
+    urgentLow: number;
+    targetLow: number;
+    targetHigh: number;
+    urgentHigh: number;
+  };
+}): Promise<{
+  ok: boolean;
+  workerUrl?: string;
+  subdomain?: string;
+  databaseId?: string;
+  syncedCount?: number;
+  syncWarning?: string | null;
+  stepId?: string;
+  error?: string;
+}> {
+  return await window.electron.ipcRenderer.invoke(
+    'cloudflare-deploy-worker',
+    payload,
+  );
+}
+
+export function onCloudflareDeployProgress(
+  callback: (data: {
+    stepId: string;
+    status: 'running' | 'done' | 'error';
+    detail?: string;
+  }) => void,
+): () => void {
+  if (window.electron?.ipcRenderer) {
+    return window.electron.ipcRenderer.on(
+      'cloudflare-deploy-progress',
+      (...args: unknown[]) => {
+        const data = args[0] as
+          | {
+              stepId: string;
+              status: 'running' | 'done' | 'error';
+              detail?: string;
+            }
+          | undefined;
+        if (data && typeof data.stepId === 'string') {
+          callback(data);
+        }
+      },
+    );
+  }
+  return () => {};
+}
+
+export function parseCloudWorkerUrl(
+  rawUrl: string,
+): { origin: string; embeddedKey: string | null } | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const isHttps = parsed.protocol === 'https:';
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (!isHttps && !isLocalHttp) return null;
+    const embeddedKey = parsed.searchParams.get('key')?.trim() || null;
+    return { origin: parsed.origin, embeddedKey };
+  } catch {
+    return null;
+  }
+}

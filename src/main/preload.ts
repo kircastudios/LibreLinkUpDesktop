@@ -9,6 +9,11 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
   'save-glucose-readings',
   'load-glucose-readings',
   'generate-doctor-pdf',
+  'get-auto-launch',
+  'set-auto-launch',
+  'open-external-url',
+  'cloudflare-verify-token',
+  'cloudflare-deploy-worker',
 ])
 
 const ALLOWED_SEND_CHANNELS = new Set([
@@ -26,6 +31,7 @@ const ALLOWED_SEND_CHANNELS = new Set([
 const ALLOWED_ON_CHANNELS = new Set([
   'logout-event',
   'tray-number-updated',
+  'cloudflare-deploy-progress',
 ])
 
 export type Channels = string

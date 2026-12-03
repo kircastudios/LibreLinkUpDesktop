@@ -7,7 +7,9 @@ const ALLOWED_WINDOW_ROUTES = new Set([
   '/settings/general',
   '/settings/alert',
   '/settings/report',
+  '/settings/cloud',
   '/settings/account',
+  '/onboarding',
   '/dashboard',
   '/login',
 ]);

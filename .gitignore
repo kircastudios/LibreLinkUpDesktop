@@ -159,6 +159,7 @@ dist
 # Local Electron ASAR staging / outputs
 asar-stage/
 build-app.asar
+release/app.asar
 
 # Cloud tracker local artifacts
 cloud-tracker/node_modules/

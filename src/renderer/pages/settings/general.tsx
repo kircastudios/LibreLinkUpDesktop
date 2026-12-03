@@ -1,8 +1,8 @@
+import axios from "axios"
 import { ThemeType, useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import SettingsLayout from "@/layouts/settings-layout"
-import { cn } from "@/lib/utils"
 import { useNavigate } from "react-router-dom"
 import {
   Select,
@@ -12,10 +12,23 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useAuthStore } from "@/stores/auth"
+import { useReportStore } from "@/stores/reportStore"
 import { countries, languages, themes, resultUnits, windowModes } from "@/config/app"
+import { detectSystemTimeZone, normalizeUnit } from "@/lib/reportGenerator"
+import { getReportStrings } from "@/lib/reportI18n"
 import { useTranslation } from "react-i18next"
-import { sendRefreshPrimaryWindow, setWindowMode, getLocalStorageWindowMode, getTrayVisibility, setTrayVisibility} from "@/lib/utils"
-import { useEffect, useState, useCallback  } from 'react';
+import {
+  sendRefreshPrimaryWindow,
+  setWindowMode,
+  getLocalStorageWindowMode,
+  getTrayVisibility,
+  setTrayVisibility,
+  getAutoLaunch,
+  setAutoLaunch,
+  parseCloudWorkerUrl,
+} from "@/lib/utils"
+import { useEffect, useState, useCallback } from 'react';
+import { toast } from "sonner"
 
 export default function SettingsGeneralPage() {
   const navigate = useNavigate()
@@ -32,9 +45,36 @@ export default function SettingsGeneralPage() {
   const setAndRefreshTheme = (nextTheme: ThemeType) => {
     setTheme(nextTheme)
   }
+
+  const syncPrefsToCloud = useCallback((nextLang?: string, nextUnit?: string) => {
+    const { cloudWorkerUrl, cloudApiSecret } = useReportStore.getState();
+    const parsed = parseCloudWorkerUrl(cloudWorkerUrl);
+    if (!parsed) return;
+    const secret = cloudApiSecret.trim() || parsed.embeddedKey || '';
+    if (!secret) return;
+
+    const payload: Record<string, string> = {
+      timeZone: detectSystemTimeZone(),
+    };
+    if (nextLang) {
+      payload.lang = getReportStrings(nextLang).langCode;
+    }
+    if (nextUnit) {
+      payload.unit = normalizeUnit(nextUnit);
+    }
+
+    axios
+      .post(`${parsed.origin}/api/settings`, payload, {
+        headers: { Authorization: `Bearer ${secret}` },
+        timeout: 6000,
+      })
+      .catch(() => {});
+  }, []);
+
   const setAndRefreshLanguage = (l: string) => {
     i18n.changeLanguage(l)
     setLanguage(l)
+    syncPrefsToCloud(l, undefined)
     sendRefreshPrimaryWindow()
   }
 
@@ -45,6 +85,7 @@ export default function SettingsGeneralPage() {
 
   const handleSetResultUnit = (value: string) => {
     setResultUnit(value);
+    syncPrefsToCloud(undefined, value);
     sendRefreshPrimaryWindow();
   }
 
@@ -82,9 +123,32 @@ export default function SettingsGeneralPage() {
 
   const toggleSwitchKey = `tray-toggle-${trayVisible}`;
 
+  const [autoLaunchSupported, setAutoLaunchSupported] = useState(true);
+  const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
+
+  useEffect(() => {
+    getAutoLaunch()
+      .then((res) => {
+        setAutoLaunchSupported(res.supported);
+        setAutoLaunchEnabled(res.enabled);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleAutoLaunch = useCallback(async (checked: boolean) => {
+    setAutoLaunchEnabled(checked);
+    const res = await setAutoLaunch(checked);
+    if (!res.ok) {
+      setAutoLaunchEnabled(!checked);
+      toast.error(res.error || t('AutoLaunchFailedToast'));
+      return;
+    }
+    setAutoLaunchEnabled(res.enabled);
+  }, [t]);
+
   return (
     <SettingsLayout>
-      <div className="space-y-6">
+      <div className="space-y-6 pb-8">
         <div className="flex flex-row justify-between gap-4">
           <p className="text-muted-foreground">{t('Theme')}</p>
           <Select onValueChange={setAndRefreshTheme} value={theme}>
@@ -172,6 +236,39 @@ export default function SettingsGeneralPage() {
             checked={trayVisible}
             onChange={handleToggleTray}
           />
+        </div>
+
+        <div className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <p className="text-muted-foreground">{t('LaunchAtStartup')}</p>
+            <p className="text-xs text-muted-foreground/80">
+              {autoLaunchSupported
+                ? t('LaunchAtStartupDesc')
+                : t('LaunchAtStartupUnsupported')}
+            </p>
+          </div>
+          <ToggleSwitch
+            key={`startup-toggle-${autoLaunchEnabled}`}
+            checked={autoLaunchEnabled}
+            onChange={handleToggleAutoLaunch}
+            disabled={!autoLaunchSupported}
+          />
+        </div>
+
+        <div className="pt-2 border-t border-border flex flex-row items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">{t('SetupWizardSectionTitle')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('SetupWizardSectionDesc')}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate('/onboarding', { state: { fromSettings: true } })}
+          >
+            {t('RunSetupWizardBtn')}
+          </Button>
         </div>
       </div>
     </SettingsLayout>

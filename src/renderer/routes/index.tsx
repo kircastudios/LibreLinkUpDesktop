@@ -7,6 +7,8 @@ import SettingsGeneralPage from "@/pages/settings/general"
 import SettingsAccountPage from "@/pages/settings/account"
 import SettingsAlertPage from "@/pages/settings/alert"
 import SettingsReportPage from "@/pages/settings/report"
+import SettingsCloudPage from "@/pages/settings/cloud"
+import OnboardingPage from "@/pages/onboarding"
 import { useAuthStore } from "@/stores/auth"
 
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -22,11 +24,13 @@ function PublicOnly({ children }: { children: ReactElement }) {
 export const router = createMemoryRouter([
   { path: "/", element: <LandingPage /> },
   { path: "/login", element: <PublicOnly><LoginPage /></PublicOnly> },
+  { path: "/onboarding", element: <OnboardingPage /> },
   { path: "/dashboard", element: <RequireAuth><DashboardPage /></RequireAuth> },
   { path: "/settings/general", element: <RequireAuth><SettingsGeneralPage /></RequireAuth> },
   { path: "/settings/account", element: <RequireAuth><SettingsAccountPage /></RequireAuth> },
   { path: "/settings/alert", element: <RequireAuth><SettingsAlertPage /></RequireAuth> },
   { path: "/settings/report", element: <RequireAuth><SettingsReportPage /></RequireAuth> },
+  { path: "/settings/cloud", element: <RequireAuth><SettingsCloudPage /></RequireAuth> },
 ])
 
 export default router
