@@ -11,7 +11,7 @@
 [![Electron](https://img.shields.io/badge/Electron-34-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-24%2F7%20Free%20Tier-F38020?style=flat-square&logo=cloudflare&logoColor=white)](./cloud-tracker/README.md)
 
-[Download Windows Setup (`v0.2.0`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
+[Download Windows Setup (`v0.2.0`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
 
 </div>
 
@@ -67,11 +67,34 @@ npm run package
 
 ---
 
-## Screenshots
+## Screenshots & Sample Report
 
-| Login | Main Screen | Settings |
-| --- | --- | --- |
-| ![Login](https://github.com/user-attachments/assets/95ee1407-acfa-40bf-bc11-9babc1e2243c) | ![Dashboard](https://github.com/user-attachments/assets/4cc57b56-a282-4341-87ec-436569056b92) | ![Settings](https://github.com/user-attachments/assets/88dd4fec-7e78-4af0-ba1a-b13c56c1aef2) |
+> **Clinical Report Preview:** [Open the 2-page Sample Doctor PDF Report (`sample-doctor-report.pdf`)](./docs/examples/sample-doctor-report.pdf)
+
+| Live Dashboard | Doctor PDF Report |
+| --- | --- |
+| ![Live Dashboard](./docs/examples/01-dashboard.png) | ![Doctor PDF Report Settings](./docs/examples/09-settings-report.png) |
+
+| 4-Tier Alerts & Critical-Only Sound | Built-in Cloudflare 24/7 Cloud Wizard |
+| --- | --- |
+| ![Alert Settings](./docs/examples/08-settings-alert.png) | ![Cloudflare Setup Wizard](./docs/examples/05-onboarding-cloudflare-wizard.png) |
+
+<details>
+<summary>More Screenshots — Onboarding Wizard &amp; Settings</summary>
+
+| Welcome &amp; Language | LibreLinkUp Account |
+| --- | --- |
+| ![Onboarding Language](./docs/examples/02-onboarding-language.png) | ![Onboarding Account](./docs/examples/03-onboarding-account.png) |
+
+| 24/7 Cloud Connection &amp; Data Gap Notice | Setup Complete &amp; Startup |
+| --- | --- |
+| ![Onboarding Cloud](./docs/examples/04-onboarding-cloud-connect.png) | ![Onboarding Finish](./docs/examples/06-onboarding-finish.png) |
+
+| General &amp; Windows Startup | 24/7 Cloud Status |
+| --- | --- |
+| ![General Settings](./docs/examples/07-settings-general.png) | ![24/7 Cloud Settings](./docs/examples/10-settings-cloud.png) |
+
+</details>
 
 ---
 
