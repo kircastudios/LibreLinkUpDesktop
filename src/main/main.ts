@@ -90,6 +90,7 @@ const TRANSPARENT_DEFAULT: WindowState = { width: 290, height: 54 };
 const getWindowOptions = (
   windowMode: WindowMode,
   alwaysOnTop: boolean,
+  skipTaskbar: boolean,
 ): Electron.BrowserWindowConstructorOptions => {
   const baseOptions: Electron.BrowserWindowConstructorOptions = {
     show: false,
@@ -108,6 +109,7 @@ const getWindowOptions = (
     movable: true,
     frame: false,
     alwaysOnTop,
+    skipTaskbar,
   };
 
   if (windowMode === 'overlayTransparent') {
@@ -118,6 +120,7 @@ const getWindowOptions = (
       minWidth: 260,
       minHeight: 48,
       transparent: true,
+      backgroundColor: '#00000000',
       resizable: false,
       hasShadow: false,
     };
@@ -139,12 +142,16 @@ export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
   const modeManager = getMainWindowModeManager();
   const mode = modeManager.getWindowMode();
   const pinned = modeManager.getAlwaysOnTop();
+  const skipTaskbar = modeManager.getSkipTaskbar();
 
   if (kind === 'auth') {
     if (currentPresentation === 'auth') return;
     currentPresentation = 'auth';
     mainWindowStateManager?.setSuspended(true);
     mainWindow.setAlwaysOnTop(false);
+    if (typeof mainWindow.setSkipTaskbar === 'function') {
+      mainWindow.setSkipTaskbar(false);
+    }
     mainWindow.setResizable(true);
     mainWindow.setMinimumSize(640, 560);
     mainWindow.setSize(780, 740);
@@ -163,6 +170,9 @@ export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
     mainWindowStateManager?.restore(mainWindow);
   }
   mainWindow.setAlwaysOnTop(pinned, pinned ? 'floating' : 'normal');
+  if (typeof mainWindow.setSkipTaskbar === 'function') {
+    mainWindow.setSkipTaskbar(skipTaskbar);
+  }
   mainWindowStateManager?.setSuspended(false);
 };
 
@@ -174,8 +184,9 @@ const createWindow = async () => {
   const modeManager = getMainWindowModeManager();
   const windowMode = modeManager.getWindowMode();
   const alwaysOnTop = modeManager.getAlwaysOnTop();
+  const skipTaskbar = modeManager.getSkipTaskbar();
 
-  const windowOptions = getWindowOptions(windowMode, alwaysOnTop);
+  const windowOptions = getWindowOptions(windowMode, alwaysOnTop, skipTaskbar);
 
   mainWindow = new BrowserWindow(windowOptions);
   mainWindow.isPrimary = true;

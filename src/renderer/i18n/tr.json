@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Sinyal Kaybı Süresi (5–60 dk)",
   "MinutesUnit": "dk",
   "ShakeWindowLabel": "Uyarı Sırasında Pencereyi Titret",
-  "BringToFrontNoFocusDesc": "Oyun veya aktif uygulamalardan odağı (focus) çalmadan pencereyi öne getirir."
+  "BringToFrontNoFocusDesc": "Oyun veya aktif uygulamalardan odağı (focus) çalmadan pencereyi öne getirir.",
+  "HideFromTaskbar": "Görev Çubuğundan Gizle",
+  "HideFromTaskbarDesc": "Yüzen pencere görev çubuğu ve Alt+Tab'da yer kaplamaz; sistem tepsisinden erişilir.",
+  "SignalLostDurationHint": "Son ölçüm {{duration}} önce",
+  "DurationHourShort": "sa",
+  "DurationDayShort": "g",
+  "LibreTermsRequiredError": "LibreLinkUp kullanım şartları güncellendi. Resmi LibreLinkUp mobil uygulamasından şartları onaylayın."
 }

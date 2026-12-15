@@ -283,10 +283,31 @@ export async function getAuthToken(request: LoginAttemptRequest): Promise<
   }
 }
 
+function checkLibreApiStatus(
+  data: any,
+  fallbackMsg: string,
+): { error: 'TERMS_REQUIRED' | 'API_ERROR'; message: string } | null {
+  if (!data || data.status === undefined || data.status === 0) return null;
+  if (data.status === 4) {
+    return {
+      error: 'TERMS_REQUIRED',
+      message:
+        'LibreLinkUp terms updated (status=4). Open the official LibreLinkUp mobile app and accept the terms.',
+    };
+  }
+  const detail =
+    data?.error?.message || data?.message || `${fallbackMsg} (status=${data.status})`;
+  return {
+    error: 'API_ERROR',
+    message: String(detail),
+  };
+}
+
 async function fetchConnectionsWithRedirect(request: GetGeneralRequest): Promise<{
   connections: any[];
   baseURL: string;
   headers: Record<string, string>;
+  apiError?: { error: 'TERMS_REQUIRED' | 'API_ERROR'; message: string };
 }> {
   let region = resolveEffectiveRegion(request.country, request.token);
   if (region !== (request.country || '').toLowerCase()) {
@@ -336,6 +357,14 @@ async function fetchConnectionsWithRedirect(request: GetGeneralRequest): Promise
     }
   }
 
+  const apiError = checkLibreApiStatus(
+    connResponse.data,
+    'Unable to fetch LibreLinkUp connections',
+  );
+  if (apiError) {
+    return { connections: [], baseURL, headers, apiError };
+  }
+
   const list = Array.isArray(connResponse.data?.data)
     ? connResponse.data.data
     : [];
@@ -369,6 +398,9 @@ export async function getCGMGraphData(
       fallbackPatientName = cachedSessionMeta.patientName;
     } else {
       const connResult = await fetchConnectionsWithRedirect(request);
+      if (connResult.apiError) {
+        return connResult.apiError;
+      }
       if (connResult.connections.length === 0) {
         cachedSessionMeta = null;
         return {
@@ -416,6 +448,9 @@ export async function getCGMGraphData(
       ) {
         cachedSessionMeta = null;
         const connResult = await fetchConnectionsWithRedirect(request);
+        if (connResult.apiError) {
+          return connResult.apiError;
+        }
         if (connResult.connections.length === 0) {
           return {
             error: 'NO_CONNECTIONS',
@@ -447,6 +482,14 @@ export async function getCGMGraphData(
       } else {
         throw graphErr;
       }
+    }
+
+    const graphApiErr = checkLibreApiStatus(
+      graphResponse?.data,
+      'Unable to fetch glucose graph data',
+    );
+    if (graphApiErr) {
+      return graphApiErr;
     }
 
     const payload = graphResponse?.data?.data;
@@ -503,7 +546,10 @@ export async function getCGMLiveReading(
   | { error: string; message: string; retryAfterSec?: number }
 > {
   try {
-    const { connections, baseURL } = await fetchConnectionsWithRedirect(request);
+    const { connections, baseURL, apiError } = await fetchConnectionsWithRedirect(request);
+    if (apiError) {
+      return apiError;
+    }
     if (connections.length === 0) {
       cachedSessionMeta = null;
       return {

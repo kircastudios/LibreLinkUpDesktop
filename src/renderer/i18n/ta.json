@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "சிக்னல் இழப்பு நேரம் (5–60 நிமி.)",
   "MinutesUnit": "நிமி.",
   "ShakeWindowLabel": "எச்சரிக்கையின்போது சாளரத்தை அசை",
-  "BringToFrontNoFocusDesc": "விளையாட்டுகள் அல்லது செயலில் உள்ள செயலிகளிலிருந்து focus பறிக்காமல் சாளரத்தை மேலே காட்டும்."
+  "BringToFrontNoFocusDesc": "விளையாட்டுகள் அல்லது செயலில் உள்ள செயலிகளிலிருந்து focus பறிக்காமல் சாளரத்தை மேலே காட்டும்.",
+  "HideFromTaskbar": "பணிப்பட்டியிலிருந்து மறை",
+  "HideFromTaskbarDesc": "மிதக்கும் சாளரத்தை பணிப்பட்டி மற்றும் Alt+Tab-இல் காட்டாமல் system tray வழியாக அணுகலாம்.",
+  "SignalLostDurationHint": "கடைசி அளவீடு {{duration}} முன்",
+  "DurationHourShort": "ம",
+  "DurationDayShort": "நா",
+  "LibreTermsRequiredError": "LibreLinkUp விதிமுறைகள் புதுப்பிக்கப்பட்டுள்ளன. அதிகாரப்பூர்வ LibreLinkUp செயலியில் ஏற்கவும்."
 }

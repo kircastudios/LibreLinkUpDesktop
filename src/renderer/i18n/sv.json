@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Tid för signalförlust (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Skaka fönster vid varning",
-  "BringToFrontNoFocusDesc": "Visar fönstret överst utan att stjäla fokus från spel eller aktiva program."
+  "BringToFrontNoFocusDesc": "Visar fönstret överst utan att stjäla fokus från spel eller aktiva program.",
+  "HideFromTaskbar": "Dölj från aktivitetsfältet",
+  "HideFromTaskbarDesc": "Håller det flytande fönstret borta från aktivitetsfältet och Alt+Tab; nås via systemfältet.",
+  "SignalLostDurationHint": "Senaste värde för {{duration}} sedan",
+  "DurationHourShort": "tim",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "LibreLinkUp-villkoren har uppdaterats. Öppna den officiella LibreLinkUp-appen och godkänn dem."
 }

@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Таймаут потери сигнала (5–60 мин)",
   "MinutesUnit": "мин",
   "ShakeWindowLabel": "Встряхивать окно при тревоге",
-  "BringToFrontNoFocusDesc": "Поднимает окно поверх остальных, не перехватывая фокус у игр и программ."
+  "BringToFrontNoFocusDesc": "Поднимает окно поверх остальных, не перехватывая фокус у игр и программ.",
+  "HideFromTaskbar": "Скрыть с панели задач",
+  "HideFromTaskbarDesc": "Скрывает плавающее окно с панели задач и из Alt+Tab; доступ через системный трей.",
+  "SignalLostDurationHint": "Последнее измерение {{duration}} назад",
+  "DurationHourShort": "ч",
+  "DurationDayShort": "д",
+  "LibreTermsRequiredError": "Условия LibreLinkUp обновлены. Откройте официальное мобильное приложение LibreLinkUp и примите их."
 }

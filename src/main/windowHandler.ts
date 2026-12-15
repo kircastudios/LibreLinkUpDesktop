@@ -120,6 +120,24 @@ export const registerWindowHandlers = () => {
     return { ok: true, alwaysOnTop: flag };
   });
 
+  ipcMain.handle('get-skip-taskbar', () => {
+    return windowModeManager.getSkipTaskbar();
+  });
+
+  ipcMain.handle('set-skip-taskbar', (_event, rawFlag: unknown) => {
+    const flag = Boolean(rawFlag);
+    windowModeManager.setSkipTaskbar(flag);
+    const mainWin = getMainWindow();
+    if (
+      mainWin &&
+      !mainWin.isDestroyed() &&
+      typeof mainWin.setSkipTaskbar === 'function'
+    ) {
+      mainWin.setSkipTaskbar(flag);
+    }
+    return { ok: true, skipTaskbar: flag };
+  });
+
   ipcMain.on('set-window-presentation', (event, kind: unknown) => {
     if (kind !== 'auth' && kind !== 'dashboard') return;
     const senderWin = BrowserWindow.fromWebContents(event.sender);
@@ -152,4 +170,6 @@ export const destroyWindowHandlers = () => {
   ipcMain.removeHandler('get-window-mode');
   ipcMain.removeHandler('get-always-on-top');
   ipcMain.removeHandler('set-always-on-top');
+  ipcMain.removeHandler('get-skip-taskbar');
+  ipcMain.removeHandler('set-skip-taskbar');
 };

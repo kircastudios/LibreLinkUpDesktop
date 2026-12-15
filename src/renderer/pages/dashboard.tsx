@@ -16,6 +16,7 @@ import {
 } from '@/lib/history';
 import {
   clampSignalLossMinutes,
+  formatCompactDuration,
   resolveSensorDisplayState,
 } from '@/lib/sensorStatus';
 import { TrendArrow } from '@/components/ui/trend-arrow';
@@ -180,7 +181,10 @@ export default function DashboardPage() {
             retryAfterSec: res.retryAfterSec,
           });
         }
-        if (res.error === 'NO_CONNECTIONS') {
+        if (res.error === 'TERMS_REQUIRED') {
+          showErrorThrottled(t('LibreTermsRequiredError'));
+          lastPollStateKindRef.current = 'error';
+        } else if (res.error === 'NO_CONNECTIONS') {
           showErrorThrottled(t('NoConnectionsFound'));
           lastValidConnectionRef.current = null;
           lastValidReadingMsRef.current = null;
@@ -188,7 +192,7 @@ export default function DashboardPage() {
           setSnapshot({ connection: null, activeSensors: [] });
           lastPollStateKindRef.current = 'noSensor';
         } else {
-          showErrorThrottled(t('UnableToFetchData'));
+          showErrorThrottled(res.message || t('UnableToFetchData'));
           lastPollStateKindRef.current = 'error';
         }
         setNowMs(fetchedNow);
@@ -610,7 +614,13 @@ export default function DashboardPage() {
             </span>
             {!isTransparent && (
               <span className="text-[11px] text-white/65">
-                {t('SignalLostAgeHint', { minutes: displayState.ageMinutes })}
+                {t('SignalLostDurationHint', {
+                  duration: formatCompactDuration(displayState.ageMinutes, {
+                    d: t('DurationDayShort'),
+                    h: t('DurationHourShort'),
+                    m: t('MinutesUnit'),
+                  }),
+                })}
               </span>
             )}
           </div>

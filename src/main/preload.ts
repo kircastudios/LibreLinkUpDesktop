@@ -6,6 +6,8 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
   'get-window-mode',
   'get-always-on-top',
   'set-always-on-top',
+  'get-skip-taskbar',
+  'set-skip-taskbar',
   'get-alert-sound-file',
   'upload-custom-alert-sound',
   'save-glucose-readings',

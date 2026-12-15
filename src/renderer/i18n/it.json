@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Tempo assenza segnale (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Scuoti finestra durante l’avviso",
-  "BringToFrontNoFocusDesc": "Porta la finestra in primo piano senza togliere il focus a giochi o app attive."
+  "BringToFrontNoFocusDesc": "Porta la finestra in primo piano senza togliere il focus a giochi o app attive.",
+  "HideFromTaskbar": "Nascondi dalla barra delle applicazioni",
+  "HideFromTaskbarDesc": "Mantiene la finestra mobile fuori dalla barra delle applicazioni e da Alt+Tab; accessibile dal tray.",
+  "SignalLostDurationHint": "Ultima lettura {{duration}} fa",
+  "DurationHourShort": "h",
+  "DurationDayShort": "g",
+  "LibreTermsRequiredError": "Termini LibreLinkUp aggiornati. Apri l’app mobile ufficiale LibreLinkUp per accettarli."
 }

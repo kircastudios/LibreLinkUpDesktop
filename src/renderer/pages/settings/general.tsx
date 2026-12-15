@@ -23,6 +23,8 @@ import {
   getWindowMode,
   getTrayVisibility,
   setTrayVisibility,
+  getSkipTaskbar,
+  setSkipTaskbar,
   getAutoLaunch,
   setAutoLaunch,
   parseCloudWorkerUrl,
@@ -122,6 +124,24 @@ export default function SettingsGeneralPage() {
   }, []);
 
   const toggleSwitchKey = `tray-toggle-${trayVisible}`;
+
+  const [skipTaskbar, setSkipTaskbarState] = useState<boolean>(true);
+
+  useEffect(() => {
+    getSkipTaskbar()
+      .then((val) => setSkipTaskbarState(val))
+      .catch(() => {});
+  }, []);
+
+  const handleToggleSkipTaskbar = useCallback(async (checked: boolean) => {
+    setSkipTaskbarState(checked);
+    try {
+      const res = await setSkipTaskbar(checked);
+      setSkipTaskbarState(res.skipTaskbar);
+    } catch {
+      setSkipTaskbarState(!checked);
+    }
+  }, []);
 
   const [autoLaunchSupported, setAutoLaunchSupported] = useState(true);
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
@@ -235,6 +255,20 @@ export default function SettingsGeneralPage() {
             key={toggleSwitchKey}
             checked={trayVisible}
             onChange={handleToggleTray}
+          />
+        </div>
+
+        <div className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <p className="text-muted-foreground">{t('HideFromTaskbar')}</p>
+            <p className="text-xs text-muted-foreground/80">
+              {t('HideFromTaskbarDesc')}
+            </p>
+          </div>
+          <ToggleSwitch
+            key={`taskbar-toggle-${skipTaskbar}`}
+            checked={skipTaskbar}
+            onChange={handleToggleSkipTaskbar}
           />
         </div>
 

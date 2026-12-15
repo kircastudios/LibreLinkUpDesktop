@@ -9,6 +9,7 @@ const VALID_MODES = new Set<WindowMode>(['overlay', 'overlayTransparent']);
 interface PersistedWindowPrefs {
   windowMode: WindowMode;
   alwaysOnTop: boolean;
+  skipTaskbar: boolean;
 }
 
 export class WindowModeManager {
@@ -30,10 +31,12 @@ export class WindowModeManager {
         : 'overlay';
       const alwaysOnTop =
         typeof parsed?.alwaysOnTop === 'boolean' ? parsed.alwaysOnTop : true;
-      this.cache = { windowMode: mode, alwaysOnTop };
+      const skipTaskbar =
+        typeof parsed?.skipTaskbar === 'boolean' ? parsed.skipTaskbar : true;
+      this.cache = { windowMode: mode, alwaysOnTop, skipTaskbar };
       return this.cache;
     } catch {
-      this.cache = { windowMode: 'overlay', alwaysOnTop: true };
+      this.cache = { windowMode: 'overlay', alwaysOnTop: true, skipTaskbar: true };
       return this.cache;
     }
   }
@@ -79,6 +82,17 @@ export class WindowModeManager {
     const cur = this.loadPrefs();
     if (cur.alwaysOnTop === flag) return;
     this.cache = { ...cur, alwaysOnTop: flag };
+    this.persist(false);
+  }
+
+  getSkipTaskbar(): boolean {
+    return this.loadPrefs().skipTaskbar;
+  }
+
+  setSkipTaskbar(flag: boolean): void {
+    const cur = this.loadPrefs();
+    if (cur.skipTaskbar === flag) return;
+    this.cache = { ...cur, skipTaskbar: flag };
     this.persist(false);
   }
 }

@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Signalverlust-Zeit (5–60 Min.)",
   "MinutesUnit": "Min.",
   "ShakeWindowLabel": "Fenster bei Warnung schütteln",
-  "BringToFrontNoFocusDesc": "Zeigt das Fenster im Vordergrund, ohne Spielen oder aktiven Apps den Fokus zu entziehen."
+  "BringToFrontNoFocusDesc": "Zeigt das Fenster im Vordergrund, ohne Spielen oder aktiven Apps den Fokus zu entziehen.",
+  "HideFromTaskbar": "Aus Taskleiste ausblenden",
+  "HideFromTaskbarDesc": "Blendet das schwebende Fenster aus Taskleiste und Alt+Tab aus; über das Infobereich-Symbol erreichbar.",
+  "SignalLostDurationHint": "Letzter Wert vor {{duration}}",
+  "DurationHourShort": "Std",
+  "DurationDayShort": "T",
+  "LibreTermsRequiredError": "LibreLinkUp-Bedingungen aktualisiert. Bitte in der offiziellen LibreLinkUp-App zustimmen."
 }

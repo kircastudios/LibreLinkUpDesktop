@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Vrijeme bez signala (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Zatresi prozor pri upozorenju",
-  "BringToFrontNoFocusDesc": "Prikazuje prozor na vrhu bez oduzimanja fokusa igrama ili aktivnim aplikacijama."
+  "BringToFrontNoFocusDesc": "Prikazuje prozor na vrhu bez oduzimanja fokusa igrama ili aktivnim aplikacijama.",
+  "HideFromTaskbar": "Sakrij sa trake zadataka",
+  "HideFromTaskbarDesc": "Plutajući prozor se ne prikazuje na traci zadataka i Alt+Tab; dostupan je preko sistemske trake.",
+  "SignalLostDurationHint": "Posljednje mjerenje prije {{duration}}",
+  "DurationHourShort": "h",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "Uslovi LibreLinkUp su ažurirani. Otvorite zvaničnu LibreLinkUp mobilnu aplikaciju i prihvatite ih."
 }

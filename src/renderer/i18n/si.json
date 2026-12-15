@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "සංඥා අහිමි වීමේ කාලය (5–60 මිනි.)",
   "MinutesUnit": "මිනි.",
   "ShakeWindowLabel": "අනතුරු ඇඟවීමේදී කවුළුව සොලවන්න",
-  "BringToFrontNoFocusDesc": "ක්‍රීඩා හෝ සක්‍රීය යෙදුම්වලින් අවධානය (focus) නොගෙන කවුළුව ඉහළට ගෙන එයි."
+  "BringToFrontNoFocusDesc": "ක්‍රීඩා හෝ සක්‍රීය යෙදුම්වලින් අවධානය (focus) නොගෙන කවුළුව ඉහළට ගෙන එයි.",
+  "HideFromTaskbar": "කාර්ය තීරුවෙන් සඟවන්න",
+  "HideFromTaskbarDesc": "පාවෙන කවුළුව කාර්ය තීරුවෙන් සහ Alt+Tab වලින් සඟවයි; system tray හරහා ප්‍රවේශ විය හැක.",
+  "SignalLostDurationHint": "අවසන් මැනීම {{duration}} කට පෙර",
+  "DurationHourShort": "පැ",
+  "DurationDayShort": "දි",
+  "LibreTermsRequiredError": "LibreLinkUp කොන්දේසි යාවත්කාලීන වී ඇත. නිල LibreLinkUp යෙදුම විවෘත කර පිළිගන්න."
 }

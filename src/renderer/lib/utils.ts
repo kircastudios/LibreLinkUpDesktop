@@ -36,6 +36,20 @@ export async function setAlwaysOnTop(flag: boolean): Promise<{ ok: boolean; alwa
   return { ok: false, alwaysOnTop: flag }
 }
 
+export async function getSkipTaskbar(): Promise<boolean> {
+  if (window.electron?.ipcRenderer) {
+    return Boolean(await window.electron.ipcRenderer.invoke('get-skip-taskbar'))
+  }
+  return true
+}
+
+export async function setSkipTaskbar(flag: boolean): Promise<{ ok: boolean; skipTaskbar: boolean }> {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('set-skip-taskbar', flag)
+  }
+  return { ok: false, skipTaskbar: flag }
+}
+
 export function setWindowPresentation(kind: 'auth' | 'dashboard') {
   if (window.electron?.ipcRenderer) {
     window.electron.ipcRenderer.sendMessage('set-window-presentation', kind)

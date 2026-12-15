@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Tiempo sin señal (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Agitar ventana al alertar",
-  "BringToFrontNoFocusDesc": "Muestra la ventana arriba sin quitar el foco a juegos ni aplicaciones activas."
+  "BringToFrontNoFocusDesc": "Muestra la ventana arriba sin quitar el foco a juegos ni aplicaciones activas.",
+  "HideFromTaskbar": "Ocultar de la barra de tareas",
+  "HideFromTaskbarDesc": "Mantiene la ventana flotante fuera de la barra de tareas y Alt+Tab; accesible desde la bandeja.",
+  "SignalLostDurationHint": "Última lectura hace {{duration}}",
+  "DurationHourShort": "h",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "Términos de LibreLinkUp actualizados. Abra la app móvil oficial LibreLinkUp y acéptelos."
 }

@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Prodleva ztráty signálu (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Zatřást oknem při upozornění",
-  "BringToFrontNoFocusDesc": "Zobrazí okno navrchu bez sebrání fokusu hrám nebo aktivním aplikacím."
+  "BringToFrontNoFocusDesc": "Zobrazí okno navrchu bez sebrání fokusu hrám nebo aktivním aplikacím.",
+  "HideFromTaskbar": "Skrýt z hlavního panelu",
+  "HideFromTaskbarDesc": "Plovoucí okno nebude zabírat místo na hlavním panelu ani v Alt+Tab; dostupné ze systémové lišty.",
+  "SignalLostDurationHint": "Poslední měření před {{duration}}",
+  "DurationHourShort": "h",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "Podmínky LibreLinkUp byly aktualizovány. Přijměte je v oficiální mobilní aplikaci LibreLinkUp."
 }

@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "مدة فقدان الإشارة (5–60 دقيقة)",
   "MinutesUnit": "د",
   "ShakeWindowLabel": "هزّ النافذة عند التنبيه",
-  "BringToFrontNoFocusDesc": "يُظهر النافذة في الأعلى دون سحب التركيز من الألعاب أو التطبيقات النشطة."
+  "BringToFrontNoFocusDesc": "يُظهر النافذة في الأعلى دون سحب التركيز من الألعاب أو التطبيقات النشطة.",
+  "HideFromTaskbar": "إخفاء من شريط المهام",
+  "HideFromTaskbarDesc": "يبقي النافذة العائمة خارج شريط المهام وAlt+Tab مع إمكانية الوصول عبر شريط النظام.",
+  "SignalLostDurationHint": "آخر قراءة منذ {{duration}}",
+  "DurationHourShort": "س",
+  "DurationDayShort": "ي",
+  "LibreTermsRequiredError": "تم تحديث شروط LibreLinkUp. يرجى فتح تطبيق LibreLinkUp الرسمي والموافقة عليها."
 }

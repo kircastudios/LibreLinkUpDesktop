@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Tid før signaltap (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Rist vinduet ved varsel",
-  "BringToFrontNoFocusDesc": "Viser vinduet øverst uten å ta fokus fra spill eller aktive programmer."
+  "BringToFrontNoFocusDesc": "Viser vinduet øverst uten å ta fokus fra spill eller aktive programmer.",
+  "HideFromTaskbar": "Skjul fra oppgavelinjen",
+  "HideFromTaskbarDesc": "Holder det flytende vinduet ute av oppgavelinjen og Alt+Tab; tilgjengelig fra systemfeltet.",
+  "SignalLostDurationHint": "Siste måling for {{duration}} siden",
+  "DurationHourShort": "t",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "LibreLinkUp-vilkårene er oppdatert. Åpne den offisielle LibreLinkUp-appen og godta dem."
 }

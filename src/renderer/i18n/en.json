@@ -276,5 +276,11 @@
   "SignalLossTimeoutLabel": "Signal Loss Timeout (5–60 min)",
   "MinutesUnit": "min",
   "ShakeWindowLabel": "Shake Window on Alert",
-  "BringToFrontNoFocusDesc": "Brings the floating window to the top without stealing focus from games or active apps."
+  "BringToFrontNoFocusDesc": "Brings the floating window to the top without stealing focus from games or active apps.",
+  "HideFromTaskbar": "Hide from Taskbar",
+  "HideFromTaskbarDesc": "Keeps the floating overlay out of the taskbar and Alt+Tab; accessible via system tray.",
+  "SignalLostDurationHint": "Last reading {{duration}} ago",
+  "DurationHourShort": "h",
+  "DurationDayShort": "d",
+  "LibreTermsRequiredError": "LibreLinkUp terms updated. Please open the official LibreLinkUp mobile app and accept the terms."
 }

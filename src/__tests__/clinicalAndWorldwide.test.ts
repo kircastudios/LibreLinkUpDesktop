@@ -34,6 +34,7 @@ import {
 import {
   clampSignalLossMinutes,
   extractActiveSensorInfo,
+  formatCompactDuration,
   resolveSensorDisplayState,
 } from '../renderer/lib/sensorStatus';
 import { countries, languages, windowModes } from '../renderer/config/app';
@@ -651,5 +652,20 @@ describe('Phase-Aligned Fast Polling, Cloud Dark Mode & Data Cleanup/Reset', () 
     expect(html).toContain('/api/readings/reset');
     // Phase-aligned smart live polling helper
     expect(html).toContain('computeSmartWaitSec');
+  });
+
+  it('formats long signal loss durations cleanly and configures skipTaskbar + transparent background', () => {
+    expect(formatCompactDuration(15, { d: 'g', h: 'sa', m: 'dk' })).toBe('15 dk');
+    expect(formatCompactDuration(60, { d: 'g', h: 'sa', m: 'dk' })).toBe('1 sa');
+    expect(formatCompactDuration(125, { d: 'g', h: 'sa', m: 'dk' })).toBe('2 sa 5 dk');
+    expect(formatCompactDuration(1440, { d: 'g', h: 'sa', m: 'dk' })).toBe('1 g');
+    expect(formatCompactDuration(1560, { d: 'g', h: 'sa', m: 'dk' })).toBe('1 g 2 sa');
+
+    const mainSrc = fs.readFileSync(
+      path.resolve(__dirname, '../main/main.ts'),
+      'utf8',
+    );
+    expect(mainSrc).toContain('skipTaskbar');
+    expect(mainSrc).toContain("backgroundColor: '#00000000'");
   });
 });

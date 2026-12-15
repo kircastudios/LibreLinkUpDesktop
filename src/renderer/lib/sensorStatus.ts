@@ -49,6 +49,35 @@ export function clampSignalLossMinutes(raw: unknown): number {
   );
 }
 
+/**
+ * Formats a minute duration cleanly for long signal outages:
+ * - < 60m -> "15 min" / "15 dk"
+ * - 60m..23h59m -> "2h 5m" / "2 sa 5 dk" (omits 0m)
+ * - >= 24h -> "1d 3h" / "1 g 3 sa" (omits 0h)
+ */
+export function formatCompactDuration(
+  totalMinutes: number,
+  units: { d?: string; h?: string; m?: string } = {},
+): string {
+  const mins = Math.max(1, Math.floor(Number.isFinite(totalMinutes) ? totalMinutes : 1));
+  const uDay = (units.d || 'd').trim();
+  const uHour = (units.h || 'h').trim();
+  const uMin = (units.m || 'min').trim();
+
+  if (mins < 60) {
+    return `${mins} ${uMin}`;
+  }
+  const minutesInDay = 24 * 60;
+  if (mins < minutesInDay) {
+    const hours = Math.floor(mins / 60);
+    const remMin = mins % 60;
+    return remMin > 0 ? `${hours} ${uHour} ${remMin} ${uMin}` : `${hours} ${uHour}`;
+  }
+  const days = Math.floor(mins / minutesInDay);
+  const remHours = Math.floor((mins % minutesInDay) / 60);
+  return remHours > 0 ? `${days} ${uDay} ${remHours} ${uHour}` : `${days} ${uDay}`;
+}
+
 function normalizeEpochMs(raw: unknown): number | null {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return null;
