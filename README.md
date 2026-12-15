@@ -11,7 +11,7 @@
 [![Electron](https://img.shields.io/badge/Electron-34-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-24%2F7%20Free%20Tier-F38020?style=flat-square&logo=cloudflare&logoColor=white)](./cloud-tracker/README.md)
 
-[Download Windows Setup (`v0.3.1`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
+[Download Windows Setup (`v0.3.2`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
 
 </div>
 
@@ -31,7 +31,7 @@ Enhanced fork of [`Crazy-Marvin/LibreLinkUpDesktop`](https://github.com/Crazy-Ma
 | **Report Language Sync** | N/A | Automatically matches your chosen app language across **10 report languages** (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL) |
 | **Alert Thresholds, Shake & Sound** | Fixed sensor range (`70–180`), plays sound on every excursion, steals focus from active apps/games | **4 custom thresholds** + **critical-only sound** + **DPI-safe window shake** + **zero focus stealing** (`showInactive` — never interrupts fullscreen games) |
 | **Signal Loss & Sensor Warmup** | Stays frozen on stale readings; no warmup or signal-loss handling | Configurable **5–60 min Signal Loss alert** (default `15 min`), clean **blank screen** on signal loss/no sensor, and **1-hour sensor warmup countdown** *(experimental — awaiting live sensor field test)* |
-| **Floating Overlay & Controls** | Legacy windowed mode + exit-to-window button only | Streamlined **Floating Overlay** (default) & **Transparent Overlay** with live **Pin (Always on Top)**, **1-click Live Cloud Report** shortcut (shown automatically when cloud is linked), and **Settings** — dead-center alignment, full-area dragging & **phase-aligned fast live polling** |
+| **Floating Overlay & Controls** | Legacy windowed mode + exit-to-window button only | Streamlined **Floating Overlay** (default) & **Transparent Overlay** (hidden from taskbar/Alt+Tab by default with live toggle) with live **Pin (Always on Top)**, **1-click Live Cloud Report** shortcut (shown automatically when cloud is linked), and **Settings** — dead-center alignment, full-area dragging & **phase-aligned fast live polling** |
 | **Performance, RAM & Task Manager** | ~105 MB across 5 processes, frequent disk writes, long description string in Task Manager | Clean **`LibreLinkUp Desktop`** process name, **~41% lower RAM (~61 MB)** via lazy code-splitting & dynamic i18n, and minimal disk I/O (30-min batched history flush, disabled HTTP/shader caches & API cookie churn) |
 | **System Tray & Arrows** | Tray value only | Color-coded lightweight native tray (no hidden renderer window) + fixed Abbott trend arrows (`1=↓` … `5=↑`) |
 | **Windows Startup** | Manual launch | Native **Launch on Windows startup** toggle (`Settings → General` & Onboarding) |
@@ -42,7 +42,7 @@ Enhanced fork of [`Crazy-Marvin/LibreLinkUpDesktop`](https://github.com/Crazy-Ma
 ## Quick Start
 
 ### 1. Install on Windows
-1. Download **`LibreLinkUpDesktop-0.3.1-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
+1. Download **`LibreLinkUpDesktop-0.3.2-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
 2. Run the installer (if Windows SmartScreen prompts for an open-source unsigned build, click **More info → Run anyway**).
 3. Follow the welcome wizard to select your language, sign in with your **LibreLinkUp follower** account, and optionally enable **24/7 Cloudflare Cloud**.
 
