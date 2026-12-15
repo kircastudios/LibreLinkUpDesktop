@@ -1,10 +1,13 @@
 import {
+  ensureResetAfterColumn,
   LibreEnv,
   sanitizeSecret,
   sha256Bytes,
+  syncLibreLiveOnly,
   syncLibreReadings,
 } from './libre';
 import {
+  computeZonedDayBounds,
   formatZonedDateTime,
   generateDoctorReportHtml,
   getTrendMeta,
@@ -158,10 +161,27 @@ async function ensureAuxTables(db: D1Database) {
       'CREATE TABLE IF NOT EXISTS sync_status (id INTEGER PRIMARY KEY CHECK (id = 1), last_ok_ms INTEGER, last_err_ms INTEGER, last_error TEXT)',
     ),
     db.prepare(
-      'CREATE TABLE IF NOT EXISTS user_prefs (id INTEGER PRIMARY KEY CHECK (id = 1), lang TEXT, unit TEXT, timezone TEXT)',
+      'CREATE TABLE IF NOT EXISTS user_prefs (id INTEGER PRIMARY KEY CHECK (id = 1), lang TEXT, unit TEXT, timezone TEXT, reset_after_ms INTEGER)',
     ),
   ]);
+  await ensureResetAfterColumn(db);
   auxTablesReady = true;
+}
+
+function computeLiveNextPollSec(
+  latestTimestampMs: number | null,
+  nowMs: number,
+  rateLimited: boolean,
+): number {
+  if (rateLimited) return 45;
+  if (!latestTimestampMs) return 15;
+  const ageMs = nowMs - latestTimestampMs;
+  if (ageMs < -5_000) return 20;
+  if (ageMs < 55_000) {
+    return Math.max(8, Math.min(58, Math.ceil((62_000 - Math.max(0, ageMs)) / 1000)));
+  }
+  if (ageMs < 180_000) return 10;
+  return 20;
 }
 
 async function recordSyncStatus(
@@ -395,9 +415,12 @@ export default {
     if (url.pathname === '/api/live' && request.method === 'GET') {
       await ensureAuxTables(env.DB);
       const force = url.searchParams.get('force') === '1';
-      const [syncStat, prefs] = await Promise.all([
+      const [syncStat, prefs, latestRow] = await Promise.all([
         readSyncStatus(env.DB),
         readUserPrefs(env.DB),
+        env.DB.prepare(
+          'SELECT MAX(timestamp_ms) AS latest_ts FROM readings',
+        ).first<{ latest_ts: number | null }>(),
       ]);
       const lang =
         url.searchParams.get('lang') ||
@@ -411,13 +434,32 @@ export default {
           sanitizeSecret(env.TIMEZONE, true) ||
           'UTC',
       );
+
+      const now = Date.now();
       const lastOk = syncStat?.last_ok_ms ?? 0;
+      const lastErr = syncStat?.last_err_ms ?? 0;
+      const prevRateLimited = Boolean(
+        syncStat?.last_error && /RATE_LIMITED|429|430/i.test(syncStat.last_error),
+      );
+      const latestTs = latestRow?.latest_ts ?? null;
+      const readingAgeMs = latestTs ? now - latestTs : Infinity;
+
       let syncWarning: string | null = null;
+      let rateLimitedNow = false;
       let effectiveSyncStat = syncStat;
 
-      if (force || Date.now() - lastOk >= 45_000) {
+      // Phase-aligned lightweight live sync:
+      // - When a fresh reading (<58s) is already in D1, return cached snapshot in ~5ms (0 Abbott requests).
+      // - Once a new sensor reading is due (>=58s old) or forced, fetch ONLY /connections (~1 KB, 1 D1 row)
+      //   at most every 9s (8s when forced), with automatic 45s backoff on HTTP 429/430.
+      const rateLimitCooldownOk = !prevRateLimited || now - lastErr >= 45_000;
+      const shouldSyncLive = force
+        ? now - lastOk >= 8_000
+        : readingAgeMs >= 58_000 && now - lastOk >= 9_000 && rateLimitCooldownOk;
+
+      if (shouldSyncLive) {
         try {
-          await syncLibreReadings(env);
+          await syncLibreLiveOnly(env);
           await recordSyncStatus(env.DB, true);
           effectiveSyncStat = {
             last_ok_ms: Date.now(),
@@ -425,18 +467,26 @@ export default {
             last_error: null,
           };
         } catch (err: any) {
-          syncWarning = err?.message || String(err);
-          await recordSyncStatus(env.DB, false, syncWarning);
+          const errMsg = err?.message || String(err);
+          syncWarning = errMsg;
+          rateLimitedNow = /RATE_LIMITED|429|430/i.test(errMsg);
+          await recordSyncStatus(env.DB, false, errMsg);
         }
       }
 
       const snapshot = await buildLiveSnapshot(env, lang, syncWarning, {
         syncStat: effectiveSyncStat,
       });
+      const afterNow = Date.now();
       if (!snapshot) {
         return jsonResponse(
-          { ok: false, error: syncWarning || 'No readings available yet' },
-          500,
+          {
+            ok: true,
+            empty: true,
+            nextPollSec: computeLiveNextPollSec(null, afterNow, rateLimitedNow),
+            syncWarning: syncWarning || null,
+          },
+          200,
           { 'Cache-Control': 'no-store' },
         );
       }
@@ -446,6 +496,11 @@ export default {
         {
           ok: true,
           ...snapshot,
+          nextPollSec: computeLiveNextPollSec(
+            snapshot.timestampMs,
+            afterNow,
+            rateLimitedNow,
+          ),
           timestampStr: formatZonedDateTime(
             snapshot.timestampMs,
             timeZone,
@@ -604,6 +659,131 @@ export default {
       }
     }
 
+    if (
+      url.pathname === '/api/readings/delete-days' &&
+      request.method === 'POST'
+    ) {
+      try {
+        const body = (await request.json().catch(() => null)) as {
+          dayKeys?: unknown;
+          timeZone?: unknown;
+        } | null;
+        if (!body || !Array.isArray(body.dayKeys) || body.dayKeys.length === 0) {
+          return jsonResponse(
+            { ok: false, error: 'dayKeys array is required.' },
+            400,
+          );
+        }
+        await ensureAuxTables(env.DB);
+        const prefs = await readUserPrefs(env.DB);
+        const timeZone = normalizeTimeZone(
+          (typeof body.timeZone === 'string' && body.timeZone.trim()) ||
+            prefs?.timezone ||
+            sanitizeSecret(env.TIMEZONE, true) ||
+            'UTC',
+        );
+
+        const uniqueKeys = Array.from(
+          new Set(
+            body.dayKeys
+              .filter((k): k is string => typeof k === 'string')
+              .map((k) => k.trim()),
+          ),
+        ).slice(0, 366);
+
+        const boundsList: Array<{ startMs: number; endMs: number }> = [];
+        for (const key of uniqueKeys) {
+          const b = computeZonedDayBounds(key, timeZone);
+          if (b) boundsList.push(b);
+        }
+
+        if (boundsList.length === 0) {
+          return jsonResponse(
+            { ok: false, error: 'No valid YYYY-MM-DD dayKeys provided.' },
+            400,
+          );
+        }
+
+        const stmt = env.DB.prepare(
+          'DELETE FROM readings WHERE timestamp_ms >= ? AND timestamp_ms < ?',
+        );
+        let deletedRows = 0;
+        for (let i = 0; i < boundsList.length; i += 40) {
+          const slice = boundsList.slice(i, i + 40);
+          const results = await env.DB.batch(
+            slice.map((b) => stmt.bind(b.startMs, b.endMs)),
+          );
+          for (const r of results) {
+            deletedRows += Number(r?.meta?.changes ?? 0);
+          }
+        }
+
+        return jsonResponse({
+          ok: true,
+          deletedDays: boundsList.length,
+          deletedRows,
+        });
+      } catch (err: any) {
+        return jsonResponse(
+          { ok: false, error: err?.message || 'Unable to delete selected days.' },
+          500,
+        );
+      }
+    }
+
+    if (url.pathname === '/api/readings/reset' && request.method === 'POST') {
+      try {
+        const body = (await request.json().catch(() => ({}))) as {
+          resync?: unknown;
+        } | null;
+        const shouldResync = Boolean(body?.resync);
+        await ensureAuxTables(env.DB);
+
+        const now = Date.now();
+        // When starting fresh without resync, block all pre-reset 12h /graph history from sneaking back.
+        // When resync=true, allow only the brand-new current live reading within the last 2 minutes.
+        const resetAfterMs = shouldResync ? now - 120_000 : now;
+
+        const delRes = await env.DB.prepare('DELETE FROM readings').run();
+        const deletedRows = Number(delRes?.meta?.changes ?? 0);
+
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO user_prefs (id, lang, unit, timezone, reset_after_ms)
+             VALUES (1, NULL, NULL, NULL, ?)
+             ON CONFLICT(id) DO UPDATE SET reset_after_ms = excluded.reset_after_ms`,
+          ).bind(resetAfterMs),
+          env.DB.prepare('DELETE FROM sync_status'),
+        ]);
+
+        let resynced = false;
+        let syncWarning: string | null = null;
+        if (shouldResync) {
+          try {
+            await syncLibreLiveOnly(env);
+            await recordSyncStatus(env.DB, true);
+            resynced = true;
+          } catch (err: any) {
+            syncWarning = err?.message || String(err);
+            await recordSyncStatus(env.DB, false, syncWarning);
+          }
+        }
+
+        return jsonResponse({
+          ok: true,
+          deletedRows,
+          resetAfterMs,
+          resynced,
+          syncWarning,
+        });
+      } catch (err: any) {
+        return jsonResponse(
+          { ok: false, error: err?.message || 'Unable to reset database.' },
+          500,
+        );
+      }
+    }
+
     if (url.pathname === '/api/readings' && request.method === 'GET') {
       const MAX_SPAN_MS = 365 * 86400_000;
       const nowMs = Date.now();
@@ -732,10 +912,15 @@ export default {
 
       let initialSyncError: string | null = null;
       let syncStat = syncStatBefore;
-      const syncFreshWindowMs = days > 30 ? 5 * 60_000 : 45_000;
-      if (Date.now() - (syncStatBefore?.last_ok_ms ?? 0) >= syncFreshWindowMs) {
+      const elapsedSinceSyncMs = Date.now() - (syncStatBefore?.last_ok_ms ?? 0);
+      const syncFreshWindowMs = days > 30 ? 5 * 60_000 : 25_000;
+      if (elapsedSinceSyncMs >= syncFreshWindowMs) {
         try {
-          await syncLibreReadings(env);
+          if (syncStatBefore?.last_ok_ms && elapsedSinceSyncMs < 5 * 60_000) {
+            await syncLibreLiveOnly(env);
+          } else {
+            await syncLibreReadings(env);
+          }
           await recordSyncStatus(env.DB, true);
           syncStat = {
             last_ok_ms: Date.now(),

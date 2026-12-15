@@ -322,6 +322,60 @@ export function createZonedResolver(
   };
 }
 
+/**
+ * Computes exact UTC millisecond [startMs, endMs) bounds for a local calendar day
+ * (YYYY-MM-DD) in any IANA timezone, including 23h/25h DST transition days.
+ */
+export function computeZonedDayBounds(
+  dayKey: string,
+  timeZone: string,
+): { startMs: number; endMs: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const tz = normalizeTimeZone(timeZone);
+  const resolve = createZonedResolver(tz);
+  const approxStartSec = Math.floor(Date.UTC(year, month - 1, day, 0, 0, 0) / 1000);
+
+  let lo = approxStartSec - 16 * 3600;
+  let hi = approxStartSec + 16 * 3600;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (resolve(mid * 1000).dayKey < dayKey) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const startSec = lo;
+
+  let endLo = startSec + 20 * 3600;
+  let endHi = startSec + 28 * 3600;
+  while (endLo < endHi) {
+    const mid = Math.floor((endLo + endHi) / 2);
+    if (resolve(mid * 1000).dayKey <= dayKey) {
+      endLo = mid + 1;
+    } else {
+      endHi = mid;
+    }
+  }
+  const endSec = endLo;
+
+  if (endSec <= startSec) return null;
+  return { startMs: startSec * 1000, endMs: endSec * 1000 };
+}
+
 const BIDI_CONTROLS_RX = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 export function formatZonedDate(
@@ -600,6 +654,7 @@ function getStatusInfo(
   unit: GlucoseUnit,
   s: ReportLocaleStrings,
 ): {
+  code: 'ulow' | 'low' | 'normal' | 'high' | 'uhigh';
   labelText: string;
   rangeExpr: string;
   bg: string;
@@ -609,6 +664,7 @@ function getStatusInfo(
 } {
   if (val < t.urgentLow) {
     return {
+      code: 'ulow',
       labelText: s.liveStatusUrgentLow,
       rangeExpr: `<${formatGlucose(t.urgentLow, unit)}`,
       bg: '#fef2f2',
@@ -619,6 +675,7 @@ function getStatusInfo(
   }
   if (val < t.targetLow) {
     return {
+      code: 'low',
       labelText: s.liveStatusLow,
       rangeExpr: `<${formatGlucose(t.targetLow, unit)}`,
       bg: '#fff1f2',
@@ -629,6 +686,7 @@ function getStatusInfo(
   }
   if (val > t.urgentHigh) {
     return {
+      code: 'uhigh',
       labelText: s.liveStatusUrgentHigh,
       rangeExpr: `>${formatGlucose(t.urgentHigh, unit)}`,
       bg: '#fff7ed',
@@ -639,6 +697,7 @@ function getStatusInfo(
   }
   if (val > t.targetHigh) {
     return {
+      code: 'high',
       labelText: s.liveStatusHigh,
       rangeExpr: `>${formatGlucose(t.targetHigh, unit)}`,
       bg: '#fffbeb',
@@ -648,6 +707,7 @@ function getStatusInfo(
     };
   }
   return {
+    code: 'normal',
     labelText: s.liveStatusNormal,
     rangeExpr: `${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)}`,
     bg: '#f0fdf4',
@@ -1322,6 +1382,14 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     ? `${formatGlucose(live.valueMgDl, unit)} ${liveTrend.symbol} ${unit} | ${s.titlePrefix}`
     : `${s.titlePrefix} - ${displayPatient}`;
 
+  const sparseDays = dailyRows
+    .filter((d) => {
+      const filledSlots = d.slotW.filter((sw) => sw > 0).length;
+      const coverageRatio = d.allW / 86400_000;
+      return filledSlots < 4 || coverageRatio < 0.25;
+    })
+    .map((d) => ({ dayKey: d.dayKey, label: d.dateLabel }));
+
   const clientConfig = safeJsonForScript({
     thresholds: t,
     unit,
@@ -1330,6 +1398,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     timeZone,
     tzIsDefault: Boolean(input.interactiveControls?.tzIsDefault),
     liveTimestampMs: live ? live.timestampMs : null,
+    sparseDays,
     strings: {
       titlePrefix: s.titlePrefix,
       liveKicker: s.liveKicker,
@@ -1348,6 +1417,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       liveStatusNormal: s.liveStatusNormal,
       liveStatusHigh: s.liveStatusHigh,
       liveStatusUrgentHigh: s.liveStatusUrgentHigh,
+      liveWaiting: s.liveWaiting,
+      liveNoData: s.liveNoData,
       minShort: s.minShort,
       agoMinSec: s.agoMinSec,
       agoSec: s.agoSec,
@@ -1355,6 +1426,19 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       toolbarSaving: s.toolbarSaving,
       toolbarSync: s.toolbarSync,
       toolbarSyncing: s.toolbarSyncing,
+      toolbarThemeLight: s.toolbarThemeLight,
+      toolbarThemeDark: s.toolbarThemeDark,
+      deleteDayTitle: s.deleteDayTitle,
+      deleteDayConfirmMsg: s.deleteDayConfirmMsg,
+      cleanEmptyTitle: s.cleanEmptyTitle,
+      cleanEmptyNoneMsg: s.cleanEmptyNoneMsg,
+      cleanEmptyConfirmMsg: s.cleanEmptyConfirmMsg,
+      resetAllTitle: s.resetAllTitle,
+      resetAllConfirmMsg: s.resetAllConfirmMsg,
+      resetAllResyncLabel: s.resetAllResyncLabel,
+      modalCancel: s.modalCancel,
+      modalConfirmDelete: s.modalConfirmDelete,
+      modalDeleting: s.modalDeleting,
       trends: s.trends,
     },
   });
@@ -1365,7 +1449,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
 
   const liveHeroHtml = input.interactiveControls
     ? `
-    <div id="liveHero" class="no-print live-hero" style="background:${liveStatus ? liveStatus.bg : '#f8fafc'};border-color:${liveStatus ? liveStatus.border : '#cbd5e1'};">
+    <div id="liveHero" class="no-print live-hero" data-status="${liveStatus ? liveStatus.code : 'empty'}">
       <div class="live-left">
         <div class="live-kicker">
           <span id="livePulse" class="pulse-dot" style="background:${liveStatus ? liveStatus.pillBg : '#64748b'};"></span>
@@ -1374,7 +1458,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         </div>
         <div class="live-main-row">
           <div class="live-value-wrap" dir="ltr">
-            <span id="liveValue" class="live-value" style="color:${liveStatus ? liveStatus.text : '#0f172a'};">${live ? formatGlucose(live.valueMgDl, unit) : '—'}</span>
+            <span id="liveValue" class="live-value">${live ? formatGlucose(live.valueMgDl, unit) : '—'}</span>
             <span class="live-unit">${unit}</span>
             <span id="liveMmol" class="live-mmol">${live ? `(${formatSecondaryGlucose(live.valueMgDl, unit)})` : ''}</span>
           </div>
@@ -1396,7 +1480,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           <span id="liveRelative"></span>
         </div>
         <div class="live-controls">
-          <span id="liveCountdown" class="live-countdown">${escapeHtml(s.liveAutoRefresh)} 60s</span>
+          <span id="liveCountdown" class="live-countdown">${escapeHtml(s.liveAutoRefresh)} 10s</span>
           <button type="button" class="live-btn" onclick="fetchLiveNow(true, this)">${escapeHtml(s.liveRefreshNow)}</button>
           <button type="button" id="btnAutoToggle" class="live-btn-sec" onclick="toggleAutoLive()">${escapeHtml(s.livePause)}</button>
         </div>
@@ -1414,6 +1498,7 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       <div class="toolbar-row">
         <strong>${escapeHtml(s.toolbarTitle)}</strong>
         <div class="toolbar-actions">
+          <button type="button" id="btnThemeToggle" class="btn-theme" onclick="toggleTheme()">☀️ ${escapeHtml(s.toolbarThemeLight)}</button>
           <label>${escapeHtml(s.toolbarPatient)}: <input id="inPatient" type="text" value="${escapeHtml(displayPatient)}" style="width:115px" onkeydown="if(event.key==='Enter')reloadReport()"></label>
           <label>${escapeHtml(s.toolbarPeriod)}:
             <select id="daysSel" onchange="reloadReport()">
@@ -1442,11 +1527,13 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           <label>${escapeHtml(s.toolbarUrgentLow)}: <input id="inULow" type="number" value="${t.urgentLow}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
           <label>${escapeHtml(s.toolbarLow)}: <input id="inLow" type="number" value="${t.targetLow}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
           <label>${escapeHtml(s.toolbarHigh)}: <input id="inHigh" type="number" value="${t.targetHigh}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"></label>
-          <label>${escapeHtml(s.toolbarUrgentHigh)}: <input id="inUHigh" type="number" value="${t.urgentHigh}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"> <span style="font-size:10px;color:#64748b;">(mg/dL)</span></label>
+          <label>${escapeHtml(s.toolbarUrgentHigh)}: <input id="inUHigh" type="number" value="${t.urgentHigh}" style="width:50px" title="mg/dL" onkeydown="if(event.key==='Enter')reloadReport()"> <span class="muted-unit">(mg/dL)</span></label>
           <button type="button" onclick="reloadReport()">${escapeHtml(s.toolbarApply)}</button>
           <button type="button" onclick="saveDefaultSettings(this)">${escapeHtml(s.toolbarSaveDefault)}</button>
           <button type="button" class="btn-sync" onclick="syncNow(this)">${escapeHtml(s.toolbarSync)}</button>
           <button type="button" class="btn-print" onclick="window.print()">${escapeHtml(s.toolbarPrintPdf)}</button>
+          <button type="button" class="btn-warn" onclick="openCleanSparseModal()">${escapeHtml(s.toolbarCleanEmptyDays)}${sparseDays.length > 0 ? ` (${sparseDays.length})` : ''}</button>
+          <button type="button" class="btn-danger" onclick="openResetAllModal()">${escapeHtml(s.toolbarResetAll)}</button>
         </div>
       </div>
       ${
@@ -1456,9 +1543,25 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       }
       ${
         input.interactiveControls.lastError
-          ? `<div style="margin-top:8px;padding:8px 10px;background:#fee2e2;border:1px solid #ef4444;border-radius:6px;color:#991b1b;font-size:11.5px;"><strong>${escapeHtml(s.toolbarLastError)}</strong> ${escapeHtml(input.interactiveControls.lastError)}</div>`
+          ? `<div class="toolbar-err"><strong>${escapeHtml(s.toolbarLastError)}</strong> ${escapeHtml(input.interactiveControls.lastError)}</div>`
           : ''
       }
+    </div>
+    <div id="actionModal" class="no-print modal-backdrop" style="display:none;" onclick="if(event.target===this)closeActionModal()">
+      <div class="modal-card">
+        <h3 id="modalTitle" class="modal-title"></h3>
+        <p id="modalDesc" class="modal-desc"></p>
+        <div id="modalList" class="modal-list" style="display:none;"></div>
+        <label id="modalResyncWrap" class="modal-check" style="display:none;">
+          <input id="modalResyncCheck" type="checkbox" />
+          <span id="modalResyncLabel"></span>
+        </label>
+        <div id="modalError" class="modal-err" style="display:none;"></div>
+        <div class="modal-actions">
+          <button type="button" id="modalCancelBtn" class="modal-btn-cancel" onclick="closeActionModal()">${escapeHtml(s.modalCancel)}</button>
+          <button type="button" id="modalConfirmBtn" class="modal-btn-danger" onclick="confirmActionModal()">${escapeHtml(s.modalConfirmDelete)}</button>
+        </div>
+      </div>
     </div>
     <script>
       const CFG = ${clientConfig};
@@ -1472,11 +1575,35 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           }
         } catch {}
       }
+
+      function syncThemeButton() {
+        const btn = document.getElementById('btnThemeToggle');
+        if (!btn) return;
+        const isDark = document.documentElement.classList.contains('dark');
+        btn.textContent = isDark ? ('☀️ ' + CFG.strings.toolbarThemeLight) : ('🌙 ' + CFG.strings.toolbarThemeDark);
+      }
+      function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('llu_theme', isDark ? 'dark' : 'light'); } catch {}
+        syncThemeButton();
+      }
+      syncThemeButton();
+
+      function computeSmartWaitSec(tsMs) {
+        if (!tsMs) return 15;
+        const ageMs = Date.now() - tsMs;
+        if (ageMs < -5000) return 20;
+        if (ageMs < 55000) return Math.max(8, Math.min(58, Math.ceil((62000 - Math.max(0, ageMs)) / 1000)));
+        if (ageMs < 180000) return 10;
+        return 20;
+      }
+
       const initialLiveTimestampMs = CFG.liveTimestampMs;
       let liveTimestampMs = CFG.liveTimestampMs;
       let autoLiveEnabled = true;
-      let secondsLeft = 60;
+      let secondsLeft = computeSmartWaitSec(liveTimestampMs);
       let lastLiveFetchMs = Date.now();
+      let liveInFlight = false;
 
       function fmtVal(mgdl) {
         return CFG.unit === 'mmol/L' ? (mgdl / 18.0182).toFixed(1) : String(Math.round(mgdl));
@@ -1511,11 +1638,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
       function getLiveColors(val) {
         const th = CFG.thresholds;
         const st = CFG.strings;
-        if (val < th.urgentLow) return { labelText: st.liveStatusUrgentLow, rangeExpr: '<' + fmtVal(th.urgentLow), bg: '#fef2f2', border: '#dc2626', text: '#991b1b', pill: '#dc2626' };
-        if (val < th.targetLow) return { labelText: st.liveStatusLow, rangeExpr: '<' + fmtVal(th.targetLow), bg: '#fff1f2', border: '#ef4444', text: '#b91c1c', pill: '#ef4444' };
-        if (val > th.urgentHigh) return { labelText: st.liveStatusUrgentHigh, rangeExpr: '>' + fmtVal(th.urgentHigh), bg: '#fff7ed', border: '#ea580c', text: '#9a3412', pill: '#ea580c' };
-        if (val > th.targetHigh) return { labelText: st.liveStatusHigh, rangeExpr: '>' + fmtVal(th.targetHigh), bg: '#fffbeb', border: '#d97706', text: '#92400e', pill: '#d97706' };
-        return { labelText: st.liveStatusNormal, rangeExpr: fmtVal(th.targetLow) + '–' + fmtVal(th.targetHigh), bg: '#f0fdf4', border: '#16a34a', text: '#166534', pill: '#16a34a' };
+        if (val < th.urgentLow) return { code: 'ulow', labelText: st.liveStatusUrgentLow, rangeExpr: '<' + fmtVal(th.urgentLow), pill: '#dc2626' };
+        if (val < th.targetLow) return { code: 'low', labelText: st.liveStatusLow, rangeExpr: '<' + fmtVal(th.targetLow), pill: '#ef4444' };
+        if (val > th.urgentHigh) return { code: 'uhigh', labelText: st.liveStatusUrgentHigh, rangeExpr: '>' + fmtVal(th.urgentHigh), pill: '#ea580c' };
+        if (val > th.targetHigh) return { code: 'high', labelText: st.liveStatusHigh, rangeExpr: '>' + fmtVal(th.targetHigh), pill: '#d97706' };
+        return { code: 'normal', labelText: st.liveStatusNormal, rangeExpr: fmtVal(th.targetLow) + '–' + fmtVal(th.targetHigh), pill: '#16a34a' };
       }
       function updateRelativeClock() {
         const relEl = document.getElementById('liveRelative');
@@ -1532,9 +1659,10 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           relEl.textContent = '(' + relStr + ')';
           if (ageEl) ageEl.textContent = relStr;
           if (badgeEl) {
-            if (mins >= 30) { badgeEl.textContent = st.liveDelayed30; badgeEl.style.color = '#b91c1c'; }
-            else if (mins >= 15) { badgeEl.textContent = st.liveDelayed15; badgeEl.style.color = '#b45309'; }
-            else { badgeEl.textContent = st.liveKicker; badgeEl.style.color = '#0f172a'; }
+            badgeEl.removeAttribute('data-delay');
+            if (mins >= 30) { badgeEl.textContent = st.liveDelayed30; badgeEl.setAttribute('data-delay', '30'); }
+            else if (mins >= 15) { badgeEl.textContent = st.liveDelayed15; badgeEl.setAttribute('data-delay', '15'); }
+            else { badgeEl.textContent = st.liveKicker; }
           }
         }
         const cdEl = document.getElementById('liveCountdown');
@@ -1545,6 +1673,8 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         }
       }
       async function fetchLiveNow(force, btn) {
+        if (liveInFlight && !force) return;
+        liveInFlight = true;
         const st = CFG.strings;
         if (btn) { btn.disabled = true; btn.textContent = st.liveRefreshing; }
         try {
@@ -1552,15 +1682,25 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
           const res = await fetch(url, { cache: 'no-store' });
           const data = await res.json().catch(() => null);
           if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+          lastLiveFetchMs = Date.now();
+          if (data && data.ok && data.empty) {
+            secondsLeft = typeof data.nextPollSec === 'number' ? data.nextPollSec : 15;
+            const warnEl = document.getElementById('liveWarning');
+            if (warnEl) {
+              if (data.syncWarning) { warnEl.style.display = 'block'; warnEl.textContent = data.syncWarning; }
+              else { warnEl.style.display = 'none'; }
+            }
+            updateRelativeClock();
+            return;
+          }
           if (data && data.ok && typeof data.valueMgDl === 'number') {
-            lastLiveFetchMs = Date.now();
-            secondsLeft = 60;
             liveTimestampMs = data.timestampMs;
+            secondsLeft = typeof data.nextPollSec === 'number' ? data.nextPollSec : computeSmartWaitSec(liveTimestampMs);
             const c = getLiveColors(data.valueMgDl);
             const hero = document.getElementById('liveHero');
-            if (hero) { hero.style.background = c.bg; hero.style.borderColor = c.border; }
+            if (hero) hero.setAttribute('data-status', c.code);
             const valEl = document.getElementById('liveValue');
-            if (valEl) { valEl.textContent = fmtVal(data.valueMgDl); valEl.style.color = c.text; }
+            if (valEl) valEl.textContent = fmtVal(data.valueMgDl);
             const mmolEl = document.getElementById('liveMmol');
             if (mmolEl) mmolEl.textContent = '(' + fmtSec(data.valueMgDl) + ')';
             const arrEl = document.getElementById('liveArrow');
@@ -1620,9 +1760,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             updateRelativeClock();
           }
         } catch (err) {
+          secondsLeft = 20;
           const warnEl = document.getElementById('liveWarning');
           if (warnEl) { warnEl.style.display = 'block'; warnEl.textContent = String(err); }
         } finally {
+          liveInFlight = false;
           if (btn) { btn.disabled = false; btn.textContent = st.liveRefreshNow; }
         }
       }
@@ -1636,18 +1778,145 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
         if (autoLiveEnabled && !document.hidden) {
           secondsLeft -= 1;
           if (secondsLeft <= 0) {
-            secondsLeft = 60;
+            secondsLeft = 10;
             fetchLiveNow(false, null);
           }
         }
         updateRelativeClock();
       }, 1000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && autoLiveEnabled && Date.now() - lastLiveFetchMs >= 55000) {
-          fetchLiveNow(false, null);
+        if (!document.hidden && autoLiveEnabled) {
+          const readingDue = !liveTimestampMs || (Date.now() - liveTimestampMs >= 58000);
+          if (readingDue && Date.now() - lastLiveFetchMs >= 10000) {
+            fetchLiveNow(false, null);
+          } else {
+            secondsLeft = computeSmartWaitSec(liveTimestampMs);
+            updateRelativeClock();
+          }
         }
       });
       updateRelativeClock();
+
+      let pendingModalAction = null;
+      function closeActionModal() {
+        const m = document.getElementById('actionModal');
+        if (m) m.style.display = 'none';
+        pendingModalAction = null;
+      }
+      function showActionModal(opts) {
+        const m = document.getElementById('actionModal');
+        const titleEl = document.getElementById('modalTitle');
+        const descEl = document.getElementById('modalDesc');
+        const listEl = document.getElementById('modalList');
+        const resyncWrap = document.getElementById('modalResyncWrap');
+        const resyncCheck = document.getElementById('modalResyncCheck');
+        const resyncLbl = document.getElementById('modalResyncLabel');
+        const errEl = document.getElementById('modalError');
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+        if (!m) return;
+        titleEl.textContent = opts.title || '';
+        descEl.textContent = opts.desc || '';
+        if (opts.items && opts.items.length > 0) {
+          listEl.style.display = 'flex';
+          listEl.replaceChildren(...opts.items.map((txt) => {
+            const sp = document.createElement('span');
+            sp.className = 'modal-chip';
+            sp.textContent = txt;
+            return sp;
+          }));
+        } else {
+          listEl.style.display = 'none';
+          listEl.replaceChildren();
+        }
+        if (opts.showResync) {
+          resyncWrap.style.display = 'flex';
+          resyncCheck.checked = false;
+          resyncLbl.textContent = CFG.strings.resetAllResyncLabel;
+        } else {
+          resyncWrap.style.display = 'none';
+        }
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+        confirmBtn.style.display = opts.onConfirm ? 'inline-block' : 'none';
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = CFG.strings.modalConfirmDelete;
+        pendingModalAction = opts.onConfirm || null;
+        m.style.display = 'flex';
+      }
+      async function confirmActionModal() {
+        if (!pendingModalAction) return;
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+        const errEl = document.getElementById('modalError');
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = CFG.strings.modalDeleting;
+        errEl.style.display = 'none';
+        try {
+          await pendingModalAction();
+          window.location.reload();
+        } catch (err) {
+          errEl.style.display = 'block';
+          errEl.textContent = String(err);
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = CFG.strings.modalConfirmDelete;
+        }
+      }
+      function openDeleteDayModal(dayKey, dayLabel) {
+        showActionModal({
+          title: CFG.strings.deleteDayTitle,
+          desc: CFG.strings.deleteDayConfirmMsg.replace('{{date}}', dayLabel || dayKey),
+          onConfirm: async () => {
+            const res = await fetch(withKey('/api/readings/delete-days'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dayKeys: [dayKey], timeZone: getEffectiveTz() })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+          }
+        });
+      }
+      function openCleanSparseModal() {
+        const list = Array.isArray(CFG.sparseDays) ? CFG.sparseDays : [];
+        if (list.length === 0) {
+          showActionModal({
+            title: CFG.strings.cleanEmptyTitle,
+            desc: CFG.strings.cleanEmptyNoneMsg,
+            onConfirm: null
+          });
+          return;
+        }
+        showActionModal({
+          title: CFG.strings.cleanEmptyTitle,
+          desc: CFG.strings.cleanEmptyConfirmMsg.replace('{{count}}', String(list.length)),
+          items: list.map((d) => d.label),
+          onConfirm: async () => {
+            const res = await fetch(withKey('/api/readings/delete-days'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dayKeys: list.map((d) => d.dayKey), timeZone: getEffectiveTz() })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+          }
+        });
+      }
+      function openResetAllModal() {
+        showActionModal({
+          title: CFG.strings.resetAllTitle,
+          desc: CFG.strings.resetAllConfirmMsg,
+          showResync: true,
+          onConfirm: async () => {
+            const resyncEl = document.getElementById('modalResyncCheck');
+            const res = await fetch(withKey('/api/readings/reset'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ resync: Boolean(resyncEl && resyncEl.checked) })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+          }
+        });
+      }
 
       function getBrowserTz() {
         try { return Intl.DateTimeFormat().resolvedOptions().timeZone || CFG.timeZone; } catch { return CFG.timeZone; }
@@ -1738,11 +2007,16 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   const targetRangeFormatted = `${formatGlucose(t.targetLow, unit)}–${formatGlucose(t.targetHigh, unit)} ${unit}`;
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(s.langCode)}" dir="${s.rtl ? 'rtl' : 'ltr'}">
+<html lang="${escapeHtml(s.langCode)}" dir="${s.rtl ? 'rtl' : 'ltr'}"${input.interactiveControls ? ' class="dark"' : ''}>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${escapeHtml(pageTitle)}</title>
+${
+  input.interactiveControls
+    ? `<script>(function(){try{if(localStorage.getItem('llu_theme')==='light'){document.documentElement.classList.remove('dark');}}catch(e){}})();</script>`
+    : ''
+}
 <style>
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
@@ -1768,12 +2042,26 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     justify-content: space-between;
     align-items: center;
     gap: 14px;
-    border: 2px solid #16a34a;
+    border: 2px solid #cbd5e1;
+    background: #f8fafc;
     border-radius: 12px;
     padding: 14px 18px;
     margin-bottom: 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
+  .live-hero[data-status="normal"] { background: #f0fdf4; border-color: #16a34a; }
+  .live-hero[data-status="normal"] .live-value { color: #166534; }
+  .live-hero[data-status="high"] { background: #fffbeb; border-color: #d97706; }
+  .live-hero[data-status="high"] .live-value { color: #92400e; }
+  .live-hero[data-status="uhigh"] { background: #fff7ed; border-color: #ea580c; }
+  .live-hero[data-status="uhigh"] .live-value { color: #9a3412; }
+  .live-hero[data-status="low"] { background: #fff1f2; border-color: #ef4444; }
+  .live-hero[data-status="low"] .live-value { color: #b91c1c; }
+  .live-hero[data-status="ulow"] { background: #fef2f2; border-color: #dc2626; }
+  .live-hero[data-status="ulow"] .live-value { color: #991b1b; }
+  .live-hero[data-status="empty"] .live-value { color: #0f172a; }
+  #liveBadgeText[data-delay="15"] { color: #b45309; }
+  #liveBadgeText[data-delay="30"] { color: #b91c1c; }
   .live-left {
     min-width: 0;
   }
@@ -1873,7 +2161,41 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
   }
   .toolbar-actions .btn-print { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
   .toolbar-actions .btn-sync { background: #0f766e; color: #fff; border-color: #0f766e; }
+  .toolbar-actions .btn-theme { background: #1e293b; color: #f8fafc; border-color: #334155; }
+  .toolbar-actions .btn-warn { background: #fffbeb; color: #92400e; border-color: #f59e0b; }
+  .toolbar-actions .btn-danger { background: #fef2f2; color: #b91c1c; border-color: #ef4444; }
+  .muted-unit { font-size: 10px; color: #64748b; }
   .toolbar-meta { font-size: 10px; color: #64748b; margin-top: 6px; }
+  .toolbar-err { margin-top: 8px; padding: 8px 10px; background: #fee2e2; border: 1px solid #ef4444; border-radius: 6px; color: #991b1b; font-size: 11.5px; }
+
+  .day-cell-inner { display: inline-flex; align-items: center; gap: 5px; }
+  .btn-del-day {
+    border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c;
+    border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 1.45;
+    cursor: pointer; font-weight: 700; opacity: 0.78;
+  }
+  .btn-del-day:hover { opacity: 1; background: #dc2626; color: #fff; border-color: #dc2626; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.65);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 9999; backdrop-filter: blur(2px);
+  }
+  .modal-card {
+    width: 100%; max-width: 440px; background: #ffffff; color: #0f172a;
+    border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px 18px;
+    box-shadow: 0 20px 45px rgba(2, 6, 23, 0.35);
+  }
+  .modal-title { margin: 0 0 8px 0; font-size: 14px; font-weight: 700; }
+  .modal-desc { margin: 0 0 10px 0; font-size: 12px; color: #475569; line-height: 1.45; }
+  .modal-list { display: flex; flex-wrap: wrap; gap: 5px; max-height: 140px; overflow-y: auto; margin-bottom: 10px; }
+  .modal-chip { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px 6px; font-size: 10.5px; font-weight: 600; }
+  .modal-check { display: flex; align-items: center; gap: 7px; font-size: 11.5px; margin: 10px 0; cursor: pointer; }
+  .modal-err { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; border-radius: 5px; padding: 6px 8px; font-size: 11px; margin-bottom: 10px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .modal-btn-cancel { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; color: #334155; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .modal-btn-danger { padding: 6px 12px; border: 1px solid #dc2626; border-radius: 6px; background: #dc2626; color: #ffffff; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .modal-btn-danger:disabled { opacity: 0.6; cursor: wait; }
 
   .header {
     display: flex;
@@ -1985,6 +2307,108 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
     .toolbar-actions { gap: 6px; }
     .toolbar-actions label { display: inline-flex; align-items: center; gap: 4px; }
     .table-wrap table { min-width: 560px; }
+  }
+  @media screen {
+    html.dark body { background: #0b1120; color: #e2e8f0; }
+    html.dark .live-hero { background: #111827; border-color: #334155; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
+    html.dark .live-hero[data-status="normal"] { background: #072215; border-color: #16a34a; }
+    html.dark .live-hero[data-status="normal"] .live-value { color: #4ade80; }
+    html.dark .live-hero[data-status="high"] { background: #261b05; border-color: #d97706; }
+    html.dark .live-hero[data-status="high"] .live-value { color: #fbbf24; }
+    html.dark .live-hero[data-status="uhigh"] { background: #2a1205; border-color: #ea580c; }
+    html.dark .live-hero[data-status="uhigh"] .live-value { color: #fb923c; }
+    html.dark .live-hero[data-status="low"] { background: #2a0a0e; border-color: #ef4444; }
+    html.dark .live-hero[data-status="low"] .live-value { color: #f87171; }
+    html.dark .live-hero[data-status="ulow"] { background: #2d0707; border-color: #dc2626; }
+    html.dark .live-hero[data-status="ulow"] .live-value { color: #fca5a5; }
+    html.dark .live-hero[data-status="empty"] .live-value { color: #f8fafc; }
+    html.dark .age-chip { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    html.dark .live-unit, html.dark .live-delta, html.dark .live-meta-line { color: #cbd5e1; }
+    html.dark .live-mmol, html.dark .live-countdown { color: #94a3b8; }
+    html.dark .live-trend-label { color: #f8fafc; }
+    html.dark #liveBadgeText[data-delay="15"] { color: #fbbf24; }
+    html.dark #liveBadgeText[data-delay="30"] { color: #f87171; }
+    html.dark .live-btn { background: #2563eb; }
+    html.dark .live-btn-sec { background: #1e293b; color: #e2e8f0; border-color: #475569; }
+    html.dark .new-data-notice { background: #172554; color: #bfdbfe; border-color: #3b82f6; }
+    html.dark .live-warning { color: #f87171; }
+
+    html.dark .toolbar { background: #111827; border-color: #334155; }
+    html.dark .toolbar-actions input, html.dark .toolbar-actions select {
+      background: #0f172a; color: #f1f5f9; border-color: #475569;
+    }
+    html.dark .toolbar-actions button { background: #1e293b; color: #e2e8f0; border-color: #475569; }
+    html.dark .toolbar-actions .btn-print { background: #2563eb; color: #fff; border-color: #2563eb; }
+    html.dark .toolbar-actions .btn-sync { background: #0d9488; color: #fff; border-color: #0d9488; }
+    html.dark .toolbar-actions .btn-theme { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+    html.dark .toolbar-actions .btn-warn { background: #291c04; color: #fcd34d; border-color: #b45309; }
+    html.dark .toolbar-actions .btn-danger { background: #2c0b0e; color: #fca5a5; border-color: #b91c1c; }
+    html.dark .toolbar-meta, html.dark .muted-unit { color: #94a3b8; }
+    html.dark .toolbar-err { background: #3b0d0d; border-color: #ef4444; color: #fecaca; }
+
+    html.dark .header { border-bottom-color: #3b82f6; }
+    html.dark .header h1, html.dark .section-title, html.dark .pattern-box .p-title, html.dark .doctor-notes .dn-title { color: #93c5fd; }
+    html.dark .header .sub, html.dark .header .right { color: #94a3b8; }
+    html.dark .print-latest-bar { background: #1e293b; color: #f1f5f9; border-color: #334155; }
+
+    html.dark .card { background: #111827; border-color: #334155; }
+    html.dark .card .label, html.dark .card .hint { color: #94a3b8; }
+    html.dark .card .val { color: #f8fafc; }
+    html.dark .card .val span { color: #94a3b8 !important; }
+    html.dark .card .val[style*="b91c1c"] { color: #f87171 !important; }
+    html.dark .card .val[style*="c2410c"] { color: #fb923c !important; }
+    html.dark .cv-ok { background: #14532d; color: #86efac; }
+    html.dark .cv-warn { background: #451a03; color: #fcd34d; }
+
+    html.dark .tir-bar { border-color: #334155; }
+    html.dark .tir-item { background: #111827 !important; border-color: #334155 !important; }
+    html.dark .tir-item strong { color: #f8fafc; }
+    html.dark .tir-item strong[style*="15803d"] { color: #4ade80 !important; }
+    html.dark .tir-item .sub-hr { color: #94a3b8; }
+    html.dark .std-ref-box { background: #111827; border-color: #334155; color: #cbd5e1; }
+
+    html.dark .pattern-box, html.dark .daily-card { background: #111827; border-color: #334155; color: #e2e8f0; }
+    html.dark .daily-card-head strong { color: #f8fafc; }
+    html.dark .daily-card-head span { color: #94a3b8; }
+    html.dark .agp-legend { background: #111827; color: #cbd5e1; border: 1px solid #334155; }
+    html.dark .agp-line-swatch { background: #60a5fa; }
+
+    html.dark svg rect[fill="#ffffff"] { fill: #0f172a; stroke: #334155; }
+    html.dark svg rect[fill="#f8fafc"] { fill: #111827; stroke: #334155; }
+    html.dark svg line[stroke="#e2e8f0"], html.dark svg line[stroke="#f1f5f9"] { stroke: #1e293b; }
+    html.dark svg text[fill="#475569"], html.dark svg text[fill="#64748b"] { fill: #94a3b8; }
+    html.dark svg text[fill="#15803d"] { fill: #4ade80; }
+    html.dark svg text[fill="#b91c1c"] { fill: #f87171; }
+    html.dark svg text[fill="#0f766e"] { fill: #2dd4bf; }
+    html.dark svg text[stroke="rgba(255,255,255,0.92)"] { stroke: rgba(15, 23, 42, 0.92); }
+    html.dark svg polyline[stroke="#1e3a8a"] { stroke: #60a5fa; }
+    html.dark svg circle[fill="#1e3a8a"] { fill: #60a5fa; }
+
+    html.dark th, html.dark td { border-color: #334155; }
+    html.dark th { background: #1e293b; color: #e2e8f0; }
+    html.dark td { background: #0f172a; color: #e2e8f0; }
+    html.dark tr.summary-row td { border-top-color: #3b82f6; background: #172554; color: #f8fafc; }
+    html.dark .cell-empty { color: #64748b; background: #0f172a; }
+    html.dark .cell-ulow { background: #450a0a; color: #fecaca; }
+    html.dark .cell-low { background: #3b0d11; color: #fca5a5; }
+    html.dark .cell-normal { background: #064e3b; color: #a7f3d0; }
+    html.dark .cell-high { background: #451a03; color: #fde68a; }
+    html.dark .cell-uhigh { background: #431407; color: #fdba74; }
+    html.dark .badge-low { background: #450a0a; color: #fca5a5; border-color: #b91c1c; }
+    html.dark .badge-high { background: #451a03; color: #fde68a; border-color: #d97706; }
+
+    html.dark .btn-del-day { background: #2c0b0e; color: #fca5a5; border-color: #991b1b; }
+    html.dark .btn-del-day:hover { background: #dc2626; color: #fff; border-color: #dc2626; }
+    html.dark .doctor-notes { border-color: #334155; background: #111827; }
+    html.dark .doctor-notes .dn-line { border-bottom-color: #334155; }
+    html.dark .empty-note { background: #111827; border-color: #475569; color: #cbd5e1; }
+    html.dark .footer-note { color: #94a3b8; border-top-color: #334155; }
+
+    html.dark .modal-card { background: #111827; color: #f1f5f9; border-color: #334155; }
+    html.dark .modal-desc { color: #cbd5e1; }
+    html.dark .modal-chip { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+    html.dark .modal-btn-cancel { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+    html.dark .modal-err { background: #3b0d0d; border-color: #ef4444; color: #fecaca; }
   }
   @media print {
     html, body { overflow: visible; }
@@ -2198,8 +2622,11 @@ export function generateDoctorReportHtml(input: DoctorReportInput): string {
             const minDay = d.minVal;
             const maxDay = d.maxVal;
             const tirDay = d.allW > 0 ? Math.round((d.inRangeW / d.allW) * 100) : 0;
+            const delDayBtn = input.interactiveControls
+              ? `<button type="button" class="no-print btn-del-day" title="${escapeHtml(s.deleteDayTooltip)}" data-daykey="${escapeHtml(d.dayKey)}" data-daylabel="${escapeHtml(d.dateLabel)}" onclick="openDeleteDayModal(this.dataset.daykey,this.dataset.daylabel)">×</button>`
+              : '';
             return `<tr>
-              <td class="day-col">${escapeHtml(d.dateLabel)}</td>
+              <td class="day-col"><span class="day-cell-inner"><span>${escapeHtml(d.dateLabel)}</span>${delDayBtn}</span></td>
               ${d.slotW
                 .map((sw, idx) => {
                   const v = sw > 0 ? d.slotSum[idx] / sw : null;

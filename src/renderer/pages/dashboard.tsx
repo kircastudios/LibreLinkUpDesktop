@@ -4,7 +4,12 @@ import { BaseLayout } from '@/layouts/base-layout';
 import { useAuthStore } from '@/stores/auth';
 import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
 import { useReportStore } from '@/stores/reportStore';
-import { getCGMGraphData } from '@/lib/linkup';
+import {
+  computeNextPollDelayMs,
+  getCGMGraphData,
+  getCGMLiveReading,
+  type PollStateKind,
+} from '@/lib/linkup';
 import {
   extractReadingsFromGraphResponse,
   parseLibreTimestamp,
@@ -26,6 +31,8 @@ import { LoadingScreen } from '@/components/ui/loading';
 import { toast } from 'sonner';
 import {
   openNewWindow,
+  openExternalUrl,
+  parseCloudWorkerUrl,
   getUserValue,
   getUserUnit,
   getWindowMode,
@@ -47,9 +54,24 @@ interface DashboardSnapshot {
 }
 
 export default function DashboardPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { clearSession } = useClearSession();
   const alertStore = useAlertStore();
+  const cloudWorkerUrl = useReportStore((s) => s.cloudWorkerUrl);
+  const cloudApiSecret = useReportStore((s) => s.cloudApiSecret);
+  const authLanguage = useAuthStore((s) => s.language);
+
+  const liveCloudReportUrl = useMemo(() => {
+    const parsed = parseCloudWorkerUrl(cloudWorkerUrl);
+    if (!parsed) return '';
+    const secret = cloudApiSecret.trim() || parsed.embeddedKey || '';
+    const langCode = (authLanguage || i18n.language || 'en')
+      .toLowerCase()
+      .split(/[-_]/)[0];
+    return `${parsed.origin}/?lang=${encodeURIComponent(langCode)}${
+      secret ? `&key=${encodeURIComponent(secret)}` : ''
+    }`;
+  }, [cloudWorkerUrl, cloudApiSecret, authLanguage, i18n.language]);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot>({
     connection: null,
     activeSensors: [],
@@ -66,6 +88,10 @@ export default function DashboardPage() {
   const noSensorSinceRef = useRef<number | null>(null);
   const lastValidConnectionRef = useRef<any | null>(null);
   const lastValidReadingMsRef = useRef<number | null>(null);
+  const lastGraphFetchMsRef = useRef<number>(0);
+  const lastSensorsRef = useRef<any[]>([]);
+  const consecutiveRateLimitsRef = useRef<number>(0);
+  const lastPollStateKindRef = useRef<PollStateKind>('ok');
 
   const signalLossMin = clampSignalLossMinutes(alertStore.signalLossMinutes);
   const signalLossMs = signalLossMin * 60_000;
@@ -95,7 +121,7 @@ export default function DashboardPage() {
     }
   };
 
-  const populateGraphData = async () => {
+  const populateGraphData = async (): Promise<number> => {
     try {
       const {
         token: curToken,
@@ -103,11 +129,21 @@ export default function DashboardPage() {
         accountId: curAccountId,
       } = useAuthStore.getState();
 
-      const res = await getCGMGraphData({
+      const nowBefore = Date.now();
+      const needsFullGraph =
+        lastGraphFetchMsRef.current === 0 ||
+        nowBefore - lastGraphFetchMsRef.current >= 5 * 60_000 ||
+        lastPollStateKindRef.current !== 'ok';
+
+      const req = {
         token: curToken ?? '',
         country: curCountry ?? '',
         accountId: curAccountId ?? '',
-      });
+      };
+
+      const res = needsFullGraph
+        ? await getCGMGraphData(req)
+        : await getCGMLiveReading(req);
 
       const fetchedNow = Date.now();
 
@@ -118,30 +154,54 @@ export default function DashboardPage() {
         setSnapshot((prev) =>
           prev.connection
             ? prev
-            : { connection: lastValidConnectionRef.current, activeSensors: [] },
+            : { connection: lastValidConnectionRef.current, activeSensors: lastSensorsRef.current },
         );
         setNowMs(fetchedNow);
         setIsReady(true);
-        return;
+        lastPollStateKindRef.current = 'error';
+        return computeNextPollDelayMs({ stateKind: 'error', nowMs: fetchedNow });
       }
 
       if (res && typeof res === 'object' && 'error' in res) {
         if (res.error === 'UNAUTHORIZED') {
           toast.error(t('SessionExpired'));
           clearSession();
-          return;
+          return 60_000;
+        }
+        if (res.error === 'RATE_LIMITED') {
+          consecutiveRateLimitsRef.current += 1;
+          setNowMs(fetchedNow);
+          setIsReady(true);
+          return computeNextPollDelayMs({
+            stateKind: lastPollStateKindRef.current,
+            lastReadingTsMs: lastValidReadingMsRef.current,
+            nowMs: fetchedNow,
+            consecutiveRateLimits: consecutiveRateLimitsRef.current,
+            retryAfterSec: res.retryAfterSec,
+          });
         }
         if (res.error === 'NO_CONNECTIONS') {
           showErrorThrottled(t('NoConnectionsFound'));
           lastValidConnectionRef.current = null;
           lastValidReadingMsRef.current = null;
+          lastSensorsRef.current = [];
           setSnapshot({ connection: null, activeSensors: [] });
+          lastPollStateKindRef.current = 'noSensor';
         } else {
           showErrorThrottled(t('UnableToFetchData'));
+          lastPollStateKindRef.current = 'error';
         }
         setNowMs(fetchedNow);
         setIsReady(true);
-        return;
+        return computeNextPollDelayMs({
+          stateKind: lastPollStateKindRef.current,
+          nowMs: fetchedNow,
+        });
+      }
+
+      consecutiveRateLimitsRef.current = 0;
+      if (needsFullGraph) {
+        lastGraphFetchMsRef.current = fetchedNow;
       }
 
       // Store only lightweight fields needed by the Dashboard to keep RAM minimal
@@ -151,18 +211,21 @@ export default function DashboardPage() {
         targetHigh: res.connection?.targetHigh,
         sensor: res.connection?.sensor ?? null,
       };
-      const slimSensors = Array.isArray(res.activeSensors)
-        ? res.activeSensors.map((entry: any) => ({
-            sensor: entry?.sensor
-              ? {
-                  a: entry.sensor.a,
-                  w: entry.sensor.w,
-                  sn: entry.sensor.sn,
-                  pt: entry.sensor.pt,
-                }
-              : undefined,
-          }))
-        : [];
+      const slimSensors =
+        'activeSensors' in res && Array.isArray(res.activeSensors)
+          ? res.activeSensors.map((entry: any) => ({
+              sensor: entry?.sensor
+                ? {
+                    a: entry.sensor.a,
+                    w: entry.sensor.w,
+                    sn: entry.sensor.sn,
+                    pt: entry.sensor.pt,
+                  }
+                : undefined,
+            }))
+          : lastSensorsRef.current;
+
+      lastSensorsRef.current = slimSensors;
 
       const readingTs = slimConnection.glucoseMeasurement
         ? parseLibreTimestamp(
@@ -179,6 +242,16 @@ export default function DashboardPage() {
         noSensorSinceRef.current = lastValidReadingMsRef.current ?? fetchedNow;
       }
 
+      const nextState = resolveSensorDisplayState({
+        connection: slimConnection,
+        activeSensors: slimSensors,
+        nowMs: fetchedNow,
+        signalLossMinutes: clampSignalLossMinutes(
+          useAlertStore.getState().signalLossMinutes,
+        ),
+      });
+      lastPollStateKindRef.current = nextState.kind;
+
       setSnapshot({
         connection: slimConnection,
         activeSensors: slimSensors,
@@ -190,9 +263,10 @@ export default function DashboardPage() {
         useReportStore.getState().setPatientName(res.patientName);
       }
 
+      const graphArr = 'graphData' in res && Array.isArray(res.graphData) ? res.graphData : [];
       const readings = extractReadingsFromGraphResponse(
         res.connection,
-        res.graphData,
+        graphArr,
       );
       if (readings.length > 0) {
         const newest = readings[readings.length - 1];
@@ -204,11 +278,20 @@ export default function DashboardPage() {
           });
         }
       }
+
+      return computeNextPollDelayMs({
+        stateKind: nextState.kind,
+        lastReadingTsMs: readingTs ?? lastValidReadingMsRef.current,
+        nowMs: fetchedNow,
+      });
     } catch (error) {
       console.error('Unable to getCGMGraphData: ', error);
       showErrorThrottled(t('FailedToLoadData'));
-      setNowMs(Date.now());
+      const nowErr = Date.now();
+      setNowMs(nowErr);
       setIsReady(true);
+      lastPollStateKindRef.current = 'error';
+      return computeNextPollDelayMs({ stateKind: 'error', nowMs: nowErr });
     }
   };
 
@@ -232,11 +315,21 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    populateGraphData();
-    const interval = setInterval(() => {
-      populateGraphData();
-    }, 60_000);
-    return () => clearInterval(interval);
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const runLoop = async () => {
+      const nextDelayMs = await populateGraphData();
+      if (!cancelled) {
+        timerId = setTimeout(runLoop, nextDelayMs);
+      }
+    };
+
+    runLoop();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+    };
   }, []);
 
   // Lightweight 15s tick: updates time ONLY when warmup countdown or signal-loss boundary needs it
@@ -419,15 +512,17 @@ export default function DashboardPage() {
         )}
       </button>
 
-      <button
-        type="button"
-        title={t('DoctorReport')}
-        aria-label={t('DoctorReport')}
-        onClick={() => openSettings('/settings/report')}
-        className="outline-none text-white/85 hover:text-white hover:bg-white/20 p-[3px] rounded-md transition-all no-draggable"
-      >
-        <FileTextIcon className="h-3.5 w-3.5" style={iconDropShadow} />
-      </button>
+      {liveCloudReportUrl && (
+        <button
+          type="button"
+          title={t('OpenLiveCloudReportBtn')}
+          aria-label={t('OpenLiveCloudReportBtn')}
+          onClick={() => openExternalUrl(liveCloudReportUrl)}
+          className="outline-none text-white/85 hover:text-white hover:bg-white/20 p-[3px] rounded-md transition-all no-draggable"
+        >
+          <FileTextIcon className="h-3.5 w-3.5" style={iconDropShadow} />
+        </button>
+      )}
 
       <button
         type="button"

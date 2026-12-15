@@ -142,6 +142,22 @@ export interface ReportLocaleStrings {
   toolbarLastError: string;
   agoMinSec: string;
   agoSec: string;
+  toolbarThemeLight: string;
+  toolbarThemeDark: string;
+  toolbarCleanEmptyDays: string;
+  toolbarResetAll: string;
+  deleteDayTooltip: string;
+  deleteDayTitle: string;
+  deleteDayConfirmMsg: string;
+  cleanEmptyTitle: string;
+  cleanEmptyNoneMsg: string;
+  cleanEmptyConfirmMsg: string;
+  resetAllTitle: string;
+  resetAllConfirmMsg: string;
+  resetAllResyncLabel: string;
+  modalCancel: string;
+  modalConfirmDelete: string;
+  modalDeleting: string;
 }
 
 const EN: ReportLocaleStrings = {
@@ -312,6 +328,22 @@ const EN: ReportLocaleStrings = {
   toolbarLastError: 'Last Sync Error:',
   agoMinSec: '{{m}}m {{s}}s ago',
   agoSec: '{{s}}s ago',
+  toolbarThemeLight: 'Light',
+  toolbarThemeDark: 'Dark',
+  toolbarCleanEmptyDays: 'Clean Incomplete Days',
+  toolbarResetAll: 'Reset All Data',
+  deleteDayTooltip: 'Delete this day',
+  deleteDayTitle: 'Delete Day',
+  deleteDayConfirmMsg: 'Permanently delete all glucose readings recorded on {{date}}?',
+  cleanEmptyTitle: 'Clean Incomplete Days',
+  cleanEmptyNoneMsg: 'No incomplete days found in this period (all days have ≥4 time slots and ≥25% coverage).',
+  cleanEmptyConfirmMsg: '{{count}} incomplete days (<4 time slots or <25% coverage) will be permanently deleted:',
+  resetAllTitle: 'Reset All Data & Start Fresh',
+  resetAllConfirmMsg: 'All stored glucose readings in Cloudflare D1 will be permanently erased. Previous 12-hour sensor history will not be re-imported.',
+  resetAllResyncLabel: 'Fetch only the current live reading immediately after reset',
+  modalCancel: 'Cancel',
+  modalConfirmDelete: 'Delete Permanently',
+  modalDeleting: 'Deleting...',
 };
 
 const TR: ReportLocaleStrings = {
@@ -482,6 +514,22 @@ const TR: ReportLocaleStrings = {
   toolbarLastError: 'Son Senkronizasyon Hatası:',
   agoMinSec: '{{m}} dk {{s}} sn önce',
   agoSec: '{{s}} sn önce',
+  toolbarThemeLight: 'Açık Mod',
+  toolbarThemeDark: 'Koyu Mod',
+  toolbarCleanEmptyDays: 'Eksik Günleri Temizle',
+  toolbarResetAll: 'Sıfırdan Başla',
+  deleteDayTooltip: 'Bu günü sil',
+  deleteDayTitle: 'Günü Sil',
+  deleteDayConfirmMsg: '{{date}} tarihindeki tüm şeker ölçümleri kalıcı olarak silinsin mi?',
+  cleanEmptyTitle: 'Eksik Günleri Temizle',
+  cleanEmptyNoneMsg: 'Bu dönemde eksik/boşluklu gün bulunmadı (tüm günlerde ≥4 zaman dilimi ve ≥%25 veri var).',
+  cleanEmptyConfirmMsg: '{{count}} adet eksik/boşluklu gün (<4 zaman dilimi veya <%25 veri) kalıcı olarak silinecek:',
+  resetAllTitle: 'Tüm Verileri Sil ve Sıfırdan Başla',
+  resetAllConfirmMsg: 'Cloudflare D1 veritabanındaki tüm kayıtlı şeker verileri kalıcı olarak silinecek. Eski 12 saatlik sensör geçmişi geri yüklenmeyecek.',
+  resetAllResyncLabel: 'Sıfırlama sonrası sadece şu anki anlık ölçümü hemen çek',
+  modalCancel: 'İptal',
+  modalConfirmDelete: 'Kalıcı Olarak Sil',
+  modalDeleting: 'Siliniyor...',
 };
 
 const DE: ReportLocaleStrings = {
@@ -652,6 +700,22 @@ const DE: ReportLocaleStrings = {
   toolbarLastError: 'Letzter Synchronisationsfehler:',
   agoMinSec: 'vor {{m}} Min {{s}} Sek',
   agoSec: 'vor {{s}} Sek',
+  toolbarThemeLight: 'Hell',
+  toolbarThemeDark: 'Dunkel',
+  toolbarCleanEmptyDays: 'Lückenhafte Tage löschen',
+  toolbarResetAll: 'Alle Daten zurücksetzen',
+  deleteDayTooltip: 'Diesen Tag löschen',
+  deleteDayTitle: 'Tag löschen',
+  deleteDayConfirmMsg: 'Alle Glukosewerte vom {{date}} dauerhaft löschen?',
+  cleanEmptyTitle: 'Lückenhafte Tage löschen',
+  cleanEmptyNoneMsg: 'Keine lückenhaften Tage in diesem Zeitraum gefunden (alle Tage haben ≥4 Zeitfenster und ≥25 % Abdeckung).',
+  cleanEmptyConfirmMsg: '{{count}} lückenhafte Tage (<4 Zeitfenster oder <25 % Abdeckung) werden dauerhaft gelöscht:',
+  resetAllTitle: 'Alle Daten löschen & neu starten',
+  resetAllConfirmMsg: 'Alle gespeicherten Glukosewerte in Cloudflare D1 werden dauerhaft gelöscht. Der vorherige 12-Stunden-Verlauf wird nicht erneut importiert.',
+  resetAllResyncLabel: 'Nach dem Zurücksetzen nur den aktuellen Live-Wert sofort abrufen',
+  modalCancel: 'Abbrechen',
+  modalConfirmDelete: 'Dauerhaft löschen',
+  modalDeleting: 'Wird gelöscht...',
 };
 
 const ES: ReportLocaleStrings = {
@@ -822,6 +886,22 @@ const ES: ReportLocaleStrings = {
   toolbarLastError: 'Último error de sincronización:',
   agoMinSec: 'hace {{m}} min {{s}} s',
   agoSec: 'hace {{s}} s',
+  toolbarThemeLight: 'Claro',
+  toolbarThemeDark: 'Oscuro',
+  toolbarCleanEmptyDays: 'Limpiar días incompletos',
+  toolbarResetAll: 'Reiniciar todos los datos',
+  deleteDayTooltip: 'Eliminar este día',
+  deleteDayTitle: 'Eliminar día',
+  deleteDayConfirmMsg: '¿Eliminar permanentemente todas las lecturas del {{date}}?',
+  cleanEmptyTitle: 'Limpiar días incompletos',
+  cleanEmptyNoneMsg: 'No se encontraron días incompletos en este período (todos tienen ≥4 franjas y ≥25 % de cobertura).',
+  cleanEmptyConfirmMsg: 'Se eliminarán permanentemente {{count}} días incompletos (<4 franjas o <25 % de cobertura):',
+  resetAllTitle: 'Borrar todo y empezar de cero',
+  resetAllConfirmMsg: 'Todas las lecturas almacenadas en Cloudflare D1 se borrarán permanentemente. El historial previo de 12 horas no se volverá a importar.',
+  resetAllResyncLabel: 'Obtener inmediatamente solo la lectura actual tras reiniciar',
+  modalCancel: 'Cancelar',
+  modalConfirmDelete: 'Eliminar permanentemente',
+  modalDeleting: 'Eliminando...',
 };
 
 const FR: ReportLocaleStrings = {
@@ -992,6 +1072,22 @@ const FR: ReportLocaleStrings = {
   toolbarLastError: 'Dernière erreur de synchro :',
   agoMinSec: 'il y a {{m}} min {{s}} s',
   agoSec: 'il y a {{s}} s',
+  toolbarThemeLight: 'Clair',
+  toolbarThemeDark: 'Sombre',
+  toolbarCleanEmptyDays: 'Nettoyer jours incomplets',
+  toolbarResetAll: 'Tout réinitialiser',
+  deleteDayTooltip: 'Supprimer ce jour',
+  deleteDayTitle: 'Supprimer le jour',
+  deleteDayConfirmMsg: 'Supprimer définitivement toutes les mesures du {{date}} ?',
+  cleanEmptyTitle: 'Nettoyer les jours incomplets',
+  cleanEmptyNoneMsg: 'Aucun jour incomplet trouvé sur cette période (tous les jours ont ≥4 créneaux et ≥25 % de couverture).',
+  cleanEmptyConfirmMsg: '{{count}} jours incomplets (<4 créneaux ou <25 % de couverture) seront définitivement supprimés :',
+  resetAllTitle: 'Tout supprimer et recommencer',
+  resetAllConfirmMsg: 'Toutes les mesures enregistrées dans Cloudflare D1 seront définitivement effacées. L’historique des 12 dernières heures ne sera pas réimporté.',
+  resetAllResyncLabel: 'Récupérer uniquement la mesure actuelle immédiatement après la réinitialisation',
+  modalCancel: 'Annuler',
+  modalConfirmDelete: 'Supprimer définitivement',
+  modalDeleting: 'Suppression...',
 };
 
 const IT: ReportLocaleStrings = {
@@ -1162,6 +1258,22 @@ const IT: ReportLocaleStrings = {
   toolbarLastError: 'Ultimo errore di sincronizzazione:',
   agoMinSec: '{{m}} min {{s}} s fa',
   agoSec: '{{s}} s fa',
+  toolbarThemeLight: 'Chiaro',
+  toolbarThemeDark: 'Scuro',
+  toolbarCleanEmptyDays: 'Pulisci giorni incompleti',
+  toolbarResetAll: 'Azzera tutti i dati',
+  deleteDayTooltip: 'Elimina questo giorno',
+  deleteDayTitle: 'Elimina giorno',
+  deleteDayConfirmMsg: 'Eliminare definitivamente tutte le letture del {{date}}?',
+  cleanEmptyTitle: 'Pulisci giorni incompleti',
+  cleanEmptyNoneMsg: 'Nessun giorno incompleto trovato in questo periodo (tutti i giorni hanno ≥4 fasce e ≥25% di copertura).',
+  cleanEmptyConfirmMsg: '{{count}} giorni incompleti (<4 fasce o <25% di copertura) verranno eliminati definitivamente:',
+  resetAllTitle: 'Elimina tutto e ricomincia',
+  resetAllConfirmMsg: 'Tutte le letture salvate in Cloudflare D1 saranno eliminate definitivamente. Lo storico delle 12 ore precedenti non verrà reimportato.',
+  resetAllResyncLabel: 'Recupera subito solo la lettura attuale dopo il reset',
+  modalCancel: 'Annulla',
+  modalConfirmDelete: 'Elimina definitivamente',
+  modalDeleting: 'Eliminazione...',
 };
 
 const PT: ReportLocaleStrings = {
@@ -1332,6 +1444,22 @@ const PT: ReportLocaleStrings = {
   toolbarLastError: 'Último erro de sincronização:',
   agoMinSec: 'há {{m}} min {{s}} s',
   agoSec: 'há {{s}} s',
+  toolbarThemeLight: 'Claro',
+  toolbarThemeDark: 'Escuro',
+  toolbarCleanEmptyDays: 'Limpar dias incompletos',
+  toolbarResetAll: 'Apagar tudo e reiniciar',
+  deleteDayTooltip: 'Excluir este dia',
+  deleteDayTitle: 'Excluir dia',
+  deleteDayConfirmMsg: 'Excluir permanentemente todas as leituras de {{date}}?',
+  cleanEmptyTitle: 'Limpar dias incompletos',
+  cleanEmptyNoneMsg: 'Nenhum dia incompleto encontrado neste período (todos os dias têm ≥4 faixas e ≥25% de cobertura).',
+  cleanEmptyConfirmMsg: '{{count}} dias incompletos (<4 faixas ou <25% de cobertura) serão excluídos permanentemente:',
+  resetAllTitle: 'Apagar todos os dados e recomeçar',
+  resetAllConfirmMsg: 'Todas as leituras armazenadas no Cloudflare D1 serão apagadas permanentemente. O histórico anterior de 12 horas não será reimportado.',
+  resetAllResyncLabel: 'Buscar imediatamente apenas a leitura atual após zerar',
+  modalCancel: 'Cancelar',
+  modalConfirmDelete: 'Excluir permanentemente',
+  modalDeleting: 'Excluindo...',
 };
 
 const RU: ReportLocaleStrings = {
@@ -1502,6 +1630,22 @@ const RU: ReportLocaleStrings = {
   toolbarLastError: 'Последняя ошибка синхронизации:',
   agoMinSec: '{{m}} м {{s}} с назад',
   agoSec: '{{s}} с назад',
+  toolbarThemeLight: 'Светлая',
+  toolbarThemeDark: 'Тёмная',
+  toolbarCleanEmptyDays: 'Удалить неполные дни',
+  toolbarResetAll: 'Сбросить все данные',
+  deleteDayTooltip: 'Удалить этот день',
+  deleteDayTitle: 'Удалить день',
+  deleteDayConfirmMsg: 'Удалить навсегда все измерения за {{date}}?',
+  cleanEmptyTitle: 'Удалить неполные дни',
+  cleanEmptyNoneMsg: 'Неполные дни за этот период не найдены (во всех днях ≥4 интервалов и ≥25% покрытия).',
+  cleanEmptyConfirmMsg: 'Будет навсегда удалено неполных дней (<4 интервалов или <25% покрытия): {{count}}',
+  resetAllTitle: 'Удалить все данные и начать заново',
+  resetAllConfirmMsg: 'Все сохранённые измерения в Cloudflare D1 будут удалены навсегда. Предыдущая 12-часовая история сенсора не будет импортирована повторно.',
+  resetAllResyncLabel: 'Сразу загрузить только текущее показание после сброса',
+  modalCancel: 'Отмена',
+  modalConfirmDelete: 'Удалить навсегда',
+  modalDeleting: 'Удаление...',
 };
 
 const JA: ReportLocaleStrings = {
@@ -1672,6 +1816,22 @@ const JA: ReportLocaleStrings = {
   toolbarLastError: '最終同期エラー:',
   agoMinSec: '{{m}}分{{s}}秒前',
   agoSec: '{{s}}秒前',
+  toolbarThemeLight: 'ライト',
+  toolbarThemeDark: 'ダーク',
+  toolbarCleanEmptyDays: '欠損日を削除',
+  toolbarResetAll: '全データを初期化',
+  deleteDayTooltip: 'この日を削除',
+  deleteDayTitle: '日付データを削除',
+  deleteDayConfirmMsg: '{{date}}のすべての測定値を完全に削除しますか？',
+  cleanEmptyTitle: '欠損日を削除',
+  cleanEmptyNoneMsg: 'この期間に欠損日は見つかりませんでした（すべての日が4時間帯以上・25%以上の記録あり）。',
+  cleanEmptyConfirmMsg: '{{count}}日分の欠損日（4時間帯未満または25%未満）を完全に削除します：',
+  resetAllTitle: '全データを削除して最初から開始',
+  resetAllConfirmMsg: 'Cloudflare D1に保存されたすべてのグルコース記録が完全に削除されます。過去12時間の履歴は再取り込みされません。',
+  resetAllResyncLabel: '初期化直後に最新の測定値のみ取得する',
+  modalCancel: 'キャンセル',
+  modalConfirmDelete: '完全に削除',
+  modalDeleting: '削除中...',
 };
 
 const AR: ReportLocaleStrings = {
@@ -1843,6 +2003,22 @@ const AR: ReportLocaleStrings = {
   toolbarLastError: 'آخر خطأ في المزامنة:',
   agoMinSec: 'منذ {{m}} د {{s}} ث',
   agoSec: 'منذ {{s}} ث',
+  toolbarThemeLight: 'فاتح',
+  toolbarThemeDark: 'داكن',
+  toolbarCleanEmptyDays: 'حذف الأيام الناقصة',
+  toolbarResetAll: 'مسح الكل والبدء من جديد',
+  deleteDayTooltip: 'حذف هذا اليوم',
+  deleteDayTitle: 'حذف اليوم',
+  deleteDayConfirmMsg: 'هل تريد حذف جميع قراءات يوم {{date}} نهائياً؟',
+  cleanEmptyTitle: 'حذف الأيام الناقصة',
+  cleanEmptyNoneMsg: 'لا توجد أيام ناقصة في هذه الفترة (جميع الأيام تحتوي على 4 فترات على الأقل وتغطية ≥25%).',
+  cleanEmptyConfirmMsg: 'سيتم حذف {{count}} أيام ناقصة (<4 فترات أو تغطية <25%) نهائياً:',
+  resetAllTitle: 'مسح جميع البيانات والبدء من جديد',
+  resetAllConfirmMsg: 'سيتم حذف جميع القراءات المحفوظة في Cloudflare D1 نهائياً، ولن يتم إعادة استيراد سجل آخر 12 ساعة.',
+  resetAllResyncLabel: 'جلب القراءة الحالية فقط فور إعادة التعيين',
+  modalCancel: 'إلغاء',
+  modalConfirmDelete: 'حذف نهائي',
+  modalDeleting: 'جارٍ الحذف...',
 };
 
 const LOCALE_MAP: Record<string, ReportLocaleStrings> = {

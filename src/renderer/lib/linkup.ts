@@ -112,6 +112,91 @@ export type CGMGraphResult = {
   patientName: string;
 };
 
+export type CGMLiveResult = {
+  connection: any;
+  patientName: string;
+};
+
+export type PollStateKind = 'ok' | 'warmup' | 'signalLoss' | 'noSensor' | 'error';
+
+/**
+ * Phase-aligned smart polling delay calculator:
+ * FreeStyle Libre sensors publish roughly every 60 seconds.
+ * - Immediately after a fresh reading arrives (age < 55s), sleep until ~62s after
+ *   the reading timestamp (zero wasted polls during the quiet window).
+ * - Once a new reading is due (55s <= age < 180s), check every 10s to catch the
+ *   fresh reading within seconds of Abbott LibreView receiving it.
+ * - During longer gaps, warmup, or no-sensor states, poll every 20–25s.
+ * - On HTTP 429/430 rate limits, apply exponential backoff (30s -> 60s -> 120s -> 180s).
+ */
+export function computeNextPollDelayMs(params: {
+  stateKind: PollStateKind;
+  lastReadingTsMs?: number | null;
+  nowMs?: number;
+  consecutiveRateLimits?: number;
+  retryAfterSec?: number | null;
+}): number {
+  const rateHits = Math.max(0, Math.floor(params.consecutiveRateLimits ?? 0));
+  if (rateHits > 0) {
+    const expMs = Math.min(180_000, 30_000 * Math.pow(2, rateHits - 1));
+    const retryMs =
+      typeof params.retryAfterSec === 'number' &&
+      Number.isFinite(params.retryAfterSec) &&
+      params.retryAfterSec > 0
+        ? Math.min(300_000, Math.round(params.retryAfterSec * 1000))
+        : 0;
+    return Math.max(expMs, retryMs);
+  }
+
+  const now = params.nowMs ?? Date.now();
+  if (
+    params.stateKind === 'ok' &&
+    typeof params.lastReadingTsMs === 'number' &&
+    Number.isFinite(params.lastReadingTsMs)
+  ) {
+    const ageMs = now - params.lastReadingTsMs;
+    // Guard against minor future clock skew
+    if (ageMs < -5_000) {
+      return 30_000;
+    }
+    if (ageMs < 55_000) {
+      return Math.max(6_000, Math.min(58_000, 62_000 - Math.max(0, ageMs)));
+    }
+    if (ageMs < 180_000) {
+      return 10_000;
+    }
+    return 20_000;
+  }
+
+  if (params.stateKind === 'error') {
+    return 20_000;
+  }
+
+  return 25_000;
+}
+
+interface CachedSessionMeta {
+  cacheKey: string;
+  baseURL: string;
+  patientId: string;
+  patientName: string;
+}
+
+let cachedSessionMeta: CachedSessionMeta | null = null;
+
+function extractRateLimit(error: any): { error: 'RATE_LIMITED'; retryAfterSec: number; message: string } | null {
+  const status = error?.response?.status;
+  if (status !== 429 && status !== 430) return null;
+  const rawRetry = error?.response?.headers?.['retry-after'];
+  const parsed = Number(rawRetry);
+  const retryAfterSec = Number.isFinite(parsed) && parsed > 0 ? Math.min(300, Math.ceil(parsed)) : 45;
+  return {
+    error: 'RATE_LIMITED',
+    retryAfterSec,
+    message: `LibreView rate limited (HTTP ${status}). Backing off ${retryAfterSec}s.`,
+  };
+}
+
 export async function getAuthToken(request: LoginAttemptRequest): Promise<
   | {
       token: string;
@@ -259,31 +344,110 @@ async function fetchConnectionsWithRedirect(request: GetGeneralRequest): Promise
 
 export async function getCGMGraphData(
   request: GetGeneralRequest,
-): Promise<CGMGraphResult | null | { error: string; message: string }> {
+): Promise<
+  | CGMGraphResult
+  | null
+  | { error: string; message: string; retryAfterSec?: number }
+> {
   try {
-    const { connections, baseURL, headers } =
-      await fetchConnectionsWithRedirect(request);
+    const cacheKey = `${request.token}:${request.accountId}`;
+    const region = resolveEffectiveRegion(request.country, request.token);
+    const headers = {
+      ...LLU_HEADERS,
+      Authorization: `Bearer ${request.token}`,
+      'Account-Id': hash256(request.accountId),
+    };
 
-    if (connections.length === 0) {
-      return {
-        error: 'NO_CONNECTIONS',
-        message:
-          'No LibreLinkUp connections found. Please set up a connection in your Libre app.',
-      };
+    let baseURL = getBaseUrl(region);
+    let patientId: string | null = null;
+    let fallbackPatientName = '';
+
+    // Fast path: reuse cached patientId & regional host so /graph costs only 1 HTTP request
+    if (cachedSessionMeta && cachedSessionMeta.cacheKey === cacheKey) {
+      baseURL = cachedSessionMeta.baseURL;
+      patientId = cachedSessionMeta.patientId;
+      fallbackPatientName = cachedSessionMeta.patientName;
+    } else {
+      const connResult = await fetchConnectionsWithRedirect(request);
+      if (connResult.connections.length === 0) {
+        cachedSessionMeta = null;
+        return {
+          error: 'NO_CONNECTIONS',
+          message:
+            'No LibreLinkUp connections found. Please set up a connection in your Libre app.',
+        };
+      }
+      const firstConn = connResult.connections[0];
+      patientId = firstConn?.patientId ?? null;
+      baseURL = connResult.baseURL;
+      fallbackPatientName = [firstConn?.firstName, firstConn?.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      if (patientId) {
+        cachedSessionMeta = {
+          cacheKey,
+          baseURL,
+          patientId,
+          patientName: fallbackPatientName,
+        };
+      }
     }
 
-    const firstConn = connections[0];
-    const patientId = firstConn?.patientId;
     if (!patientId) {
       return null;
     }
 
-    const graphResponse = await axios({
-      method: 'get',
-      baseURL,
-      headers,
-      url: `/connections/${patientId}/graph`,
-    });
+    let graphResponse: any;
+    try {
+      graphResponse = await axios({
+        method: 'get',
+        baseURL,
+        headers,
+        url: `/connections/${patientId}/graph`,
+        timeout: 10_000,
+      });
+    } catch (graphErr: any) {
+      // If cached patientId/host went stale (404/403), refresh /connections once
+      if (
+        cachedSessionMeta &&
+        (graphErr?.response?.status === 404 ||
+          graphErr?.response?.status === 403)
+      ) {
+        cachedSessionMeta = null;
+        const connResult = await fetchConnectionsWithRedirect(request);
+        if (connResult.connections.length === 0) {
+          return {
+            error: 'NO_CONNECTIONS',
+            message:
+              'No LibreLinkUp connections found. Please set up a connection in your Libre app.',
+          };
+        }
+        const firstConn = connResult.connections[0];
+        patientId = firstConn?.patientId ?? null;
+        baseURL = connResult.baseURL;
+        fallbackPatientName = [firstConn?.firstName, firstConn?.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        if (!patientId) return null;
+        cachedSessionMeta = {
+          cacheKey,
+          baseURL,
+          patientId,
+          patientName: fallbackPatientName,
+        };
+        graphResponse = await axios({
+          method: 'get',
+          baseURL,
+          headers,
+          url: `/connections/${patientId}/graph`,
+          timeout: 10_000,
+        });
+      } else {
+        throw graphErr;
+      }
+    }
 
     const payload = graphResponse?.data?.data;
     const connection = payload?.connection;
@@ -291,13 +455,15 @@ export async function getCGMGraphData(
       return null;
     }
 
-    const patientName = [
-      connection?.firstName ?? firstConn?.firstName,
-      connection?.lastName ?? firstConn?.lastName,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
+    const patientName =
+      [connection?.firstName, connection?.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim() || fallbackPatientName;
+
+    if (cachedSessionMeta && patientName) {
+      cachedSessionMeta.patientName = patientName;
+    }
 
     return {
       connection,
@@ -308,8 +474,13 @@ export async function getCGMGraphData(
       patientName,
     };
   } catch (error: any) {
+    const rateLimited = extractRateLimit(error);
+    if (rateLimited) {
+      return rateLimited;
+    }
     console.log('Unable to getCGMGraphData: ', error);
     if (error?.response?.status === 401) {
+      cachedSessionMeta = null;
       return {
         error: 'UNAUTHORIZED',
         message: 'Session expired. Please log in again.',
@@ -317,6 +488,65 @@ export async function getCGMGraphData(
     }
   }
 
+  return null;
+}
+
+/**
+ * Lightweight 1-request (~1 KB) live glucose fetch via /connections.
+ * Avoids downloading 12h /graph payload on every 1-minute sensor heartbeat.
+ */
+export async function getCGMLiveReading(
+  request: GetGeneralRequest,
+): Promise<
+  | CGMLiveResult
+  | null
+  | { error: string; message: string; retryAfterSec?: number }
+> {
+  try {
+    const { connections, baseURL } = await fetchConnectionsWithRedirect(request);
+    if (connections.length === 0) {
+      cachedSessionMeta = null;
+      return {
+        error: 'NO_CONNECTIONS',
+        message:
+          'No LibreLinkUp connections found. Please set up a connection in your Libre app.',
+      };
+    }
+    const firstConn =
+      connections.find((c: any) => Boolean(c?.glucoseMeasurement)) ||
+      connections[0];
+    const patientName = [firstConn?.firstName, firstConn?.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    if (firstConn?.patientId) {
+      cachedSessionMeta = {
+        cacheKey: `${request.token}:${request.accountId}`,
+        baseURL,
+        patientId: firstConn.patientId,
+        patientName,
+      };
+    }
+
+    return {
+      connection: firstConn,
+      patientName,
+    };
+  } catch (error: any) {
+    const rateLimited = extractRateLimit(error);
+    if (rateLimited) {
+      return rateLimited;
+    }
+    console.log('Unable to getCGMLiveReading: ', error);
+    if (error?.response?.status === 401) {
+      cachedSessionMeta = null;
+      return {
+        error: 'UNAUTHORIZED',
+        message: 'Session expired. Please log in again.',
+      };
+    }
+  }
   return null;
 }
 

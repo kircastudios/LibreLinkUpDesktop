@@ -294,6 +294,37 @@ async function loginToLibre(
   return { token, accountId, region: finalRegion, expiresAt };
 }
 
+export async function ensureResetAfterColumn(db: D1Database): Promise<void> {
+  try {
+    await db
+      .prepare(
+        'CREATE TABLE IF NOT EXISTS user_prefs (id INTEGER PRIMARY KEY CHECK (id = 1), lang TEXT, unit TEXT, timezone TEXT, reset_after_ms INTEGER)',
+      )
+      .run();
+  } catch {
+    // ignore
+  }
+  try {
+    await db
+      .prepare('ALTER TABLE user_prefs ADD COLUMN reset_after_ms INTEGER')
+      .run();
+  } catch {
+    // column already exists
+  }
+}
+
+export async function readResetAfterMs(db: D1Database): Promise<number> {
+  try {
+    const row = await db
+      .prepare('SELECT reset_after_ms FROM user_prefs WHERE id = 1')
+      .first<{ reset_after_ms: number | null }>();
+    const v = Number(row?.reset_after_ms ?? 0);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function syncLibreReadings(env: LibreEnv): Promise<{
   insertedOrUpdated: number;
   latestValueMgDl: number | null;
@@ -487,6 +518,9 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
   }
 
   if (!connRes.ok) {
+    if (connRes.status === 429 || connRes.status === 430) {
+      throw new Error(`RATE_LIMITED: LibreLinkUp /connections HTTP ${connRes.status}`);
+    }
     throw new Error(
       `LibreLinkUp /connections HTTP ${connRes.status}: ${connRes.rawText}`,
     );
@@ -538,6 +572,9 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     headers,
   );
   if (!graphRes.ok || graphRes.body?.status !== 0) {
+    if (graphRes.status === 429 || graphRes.status === 430) {
+      throw new Error(`RATE_LIMITED: LibreLinkUp /graph HTTP ${graphRes.status}`);
+    }
     throw new Error(
       `Failed to fetch graph data (HTTP ${graphRes.status}): ${graphRes.rawText}`,
     );
@@ -573,12 +610,14 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     rawPoints.push(current);
   }
 
+  const resetAfterMs = await readResetAfterMs(env.DB);
   const byTs = new Map<number, GlucoseReading>();
   for (const pt of rawPoints) {
     const val = extractMgDl(pt);
     if (val === null) continue;
     const tsMs = parseLibreTimestamp(pt?.FactoryTimestamp, pt?.Timestamp);
     if (!tsMs) continue;
+    if (resetAfterMs > 0 && tsMs <= resetAfterMs) continue;
     const prev = byTs.get(tsMs);
     const trend =
       typeof pt?.TrendArrow === 'number' ? pt.TrendArrow : prev?.trendArrow;
@@ -635,5 +674,133 @@ export async function syncLibreReadings(env: LibreEnv): Promise<{
     latestTimestampMs: latest?.timestampMs ?? null,
     patientName,
     region: activeRegion,
+  };
+}
+
+/**
+ * Lightweight 1-request (~1 KB) live sync via /connections.
+ * Avoids fetching the 12-hour /graph payload and upserts at most 1 row into D1.
+ * Falls back cleanly to full syncLibreReadings on missing/expired auth or redirects.
+ */
+export async function syncLibreLiveOnly(env: LibreEnv): Promise<{
+  insertedOrUpdated: number;
+  latestValueMgDl: number | null;
+  latestTimestampMs: number | null;
+  patientName: string | null;
+  region: string;
+}> {
+  const lluVersion = sanitizeSecret(env.LIBRE_VERSION, true) || DEFAULT_LLU_VERSION;
+  const cached = await env.DB.prepare(
+    'SELECT token, account_id, region, patient_id, patient_name, expires_at FROM auth_cache WHERE id = 1',
+  ).first<{
+    token: string;
+    account_id: string;
+    region: string;
+    patient_id: string | null;
+    patient_name: string | null;
+    expires_at: number;
+  }>();
+
+  const now = Date.now();
+  if (!cached || !cached.token || !cached.account_id || cached.expires_at < now + 10 * 60 * 1000) {
+    return syncLibreReadings(env);
+  }
+
+  const headers: Record<string, string> = {
+    ...makeCommonHeaders(lluVersion),
+    Authorization: `Bearer ${cached.token}`,
+    'Account-Id': await sha256Hex(cached.account_id),
+  };
+
+  const res = await fetch(`${getBaseUrl(cached.region)}/connections`, {
+    method: 'GET',
+    headers,
+    signal: AbortSignal.timeout(8_000),
+  });
+
+  if (res.status === 429 || res.status === 430) {
+    throw new Error(`RATE_LIMITED: LibreLinkUp /connections HTTP ${res.status}`);
+  }
+  if (res.status === 401 || res.status === 403) {
+    return syncLibreReadings(env);
+  }
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`LibreLinkUp live /connections HTTP ${res.status}: ${text.slice(0, 160)}`);
+  }
+
+  let body: any = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(`LibreLinkUp live non-JSON response: ${text.slice(0, 160)}`);
+  }
+
+  if (body?.data?.redirect && body?.data?.region) {
+    return syncLibreReadings(env);
+  }
+
+  const rawList = Array.isArray(body?.data) ? body.data : [];
+  const list = rawList.filter((c: any) => typeof c?.patientId === 'string' && c.patientId.trim().length > 0);
+  if (list.length === 0) {
+    return syncLibreReadings(env);
+  }
+
+  const conn =
+    (cached.patient_id && list.find((c: any) => c.patientId === cached.patient_id)) ||
+    list.find((c: any) => Boolean(c?.glucoseMeasurement)) ||
+    list[0];
+
+  const pt = conn?.glucoseMeasurement;
+  const val = extractMgDl(pt);
+  const tsMs = pt ? parseLibreTimestamp(pt?.FactoryTimestamp, pt?.Timestamp) : null;
+  const resetAfterMs = await readResetAfterMs(env.DB);
+
+  const patientName =
+    [conn?.firstName, conn?.lastName].filter(Boolean).join(' ').trim() ||
+    cached.patient_name ||
+    sanitizeSecret(env.PATIENT_NAME, true) ||
+    'Patient';
+
+  if (val !== null && tsMs && (resetAfterMs <= 0 || tsMs > resetAfterMs)) {
+    const trend = typeof pt?.TrendArrow === 'number' ? pt.TrendArrow : null;
+    await env.DB.prepare(
+      `INSERT INTO readings (timestamp_ms, value_mg_dl, trend_arrow, factory_ts, local_ts, patient_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(timestamp_ms) DO UPDATE SET
+         value_mg_dl = excluded.value_mg_dl,
+         trend_arrow = COALESCE(excluded.trend_arrow, readings.trend_arrow),
+         factory_ts = COALESCE(excluded.factory_ts, readings.factory_ts),
+         local_ts = COALESCE(excluded.local_ts, readings.local_ts)
+       WHERE readings.value_mg_dl != excluded.value_mg_dl
+          OR (excluded.trend_arrow IS NOT NULL AND readings.trend_arrow IS NOT excluded.trend_arrow)`,
+    )
+      .bind(
+        tsMs,
+        Math.round(val),
+        trend,
+        pt?.FactoryTimestamp || null,
+        pt?.Timestamp || null,
+        conn.patientId,
+        Date.now(),
+      )
+      .run();
+
+    return {
+      insertedOrUpdated: 1,
+      latestValueMgDl: Math.round(val),
+      latestTimestampMs: tsMs,
+      patientName,
+      region: cached.region,
+    };
+  }
+
+  return {
+    insertedOrUpdated: 0,
+    latestValueMgDl: val !== null ? Math.round(val) : null,
+    latestTimestampMs: tsMs,
+    patientName,
+    region: cached.region,
   };
 }

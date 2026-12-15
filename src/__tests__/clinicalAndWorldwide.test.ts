@@ -1,11 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  computeNextPollDelayMs,
   extractRegionFromJwt,
   resolveEffectiveRegion,
   resolveLoginRegion,
   VALID_REGIONS,
 } from '../renderer/lib/linkup';
+import {
+  computeZonedDayBounds,
+  generateDoctorReportHtml as generateCloudReportHtml,
+} from '../../cloud-tracker/src/reportHtml';
 import {
   extractMgDl,
   mergeReadings,
@@ -494,5 +499,157 @@ describe('Sensor Warmup, Signal Loss Blank Screen, Floating Modes, Focus Safety 
     expect(releasePkg.name).toBe('librelinkupdesktop');
     expect(releasePkg.productName).toBeUndefined();
     expect(releasePkg.description).toBe('LibreLinkUp Desktop');
+  });
+});
+
+describe('Phase-Aligned Fast Polling, Cloud Dark Mode & Data Cleanup/Reset', () => {
+  it('computes phase-aligned fast poll delays and backs off on HTTP 429/430', () => {
+    const now = Date.UTC(2026, 11, 15, 20, 0, 15);
+    // Fresh reading 15s ago -> wait until ~62s mark (47s)
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 15_000,
+        nowMs: now,
+      }),
+    ).toBe(47_000);
+
+    // Fresh reading 54s ago -> wait 8s (right after next 60s heartbeat)
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 54_000,
+        nowMs: now,
+      }),
+    ).toBe(8_000);
+
+    // Reading is due (65s old) -> fast 10s catch-up
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 65_000,
+        nowMs: now,
+      }),
+    ).toBe(10_000);
+
+    // Stale >3m -> ease to 20s
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 200_000,
+        nowMs: now,
+      }),
+    ).toBe(20_000);
+
+    // Warmup / noSensor -> 25s
+    expect(computeNextPollDelayMs({ stateKind: 'warmup', nowMs: now })).toBe(25_000);
+    expect(computeNextPollDelayMs({ stateKind: 'noSensor', nowMs: now })).toBe(25_000);
+
+    // HTTP 429 exponential backoff + Retry-After respect
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 65_000,
+        nowMs: now,
+        consecutiveRateLimits: 1,
+        retryAfterSec: 45,
+      }),
+    ).toBe(45_000);
+    expect(
+      computeNextPollDelayMs({
+        stateKind: 'ok',
+        lastReadingTsMs: now - 65_000,
+        nowMs: now,
+        consecutiveRateLimits: 3,
+      }),
+    ).toBe(120_000);
+  });
+
+  it('computes exact DST-safe UTC bounds for zoned local calendar day deletion', () => {
+    const ist = computeZonedDayBounds('2026-12-15', 'Europe/Istanbul');
+    expect(ist).not.toBeNull();
+    expect(ist!.endMs - ist!.startMs).toBe(24 * 3600_000);
+    expect(ist!.startMs).toBe(Date.UTC(2026, 11, 14, 21, 0, 0));
+
+    // US Eastern DST spring-forward (23-hour day) & fall-back (25-hour day)
+    const spring = computeZonedDayBounds('2026-03-08', 'America/New_York');
+    expect(spring).not.toBeNull();
+    expect(spring!.endMs - spring!.startMs).toBe(23 * 3600_000);
+
+    const fall = computeZonedDayBounds('2026-11-01', 'America/New_York');
+    expect(fall).not.toBeNull();
+    expect(fall!.endMs - fall!.startMs).toBe(25 * 3600_000);
+
+    // Half-hour timezone (+05:30)
+    const india = computeZonedDayBounds('2026-06-15', 'Asia/Kolkata');
+    expect(india).not.toBeNull();
+    expect(india!.endMs - india!.startMs).toBe(24 * 3600_000);
+    expect(india!.startMs).toBe(Date.UTC(2026, 5, 14, 18, 30, 0));
+
+    // Invalid calendar dates rejected
+    expect(computeZonedDayBounds('2026-02-30', 'UTC')).toBeNull();
+    expect(computeZonedDayBounds('bad-date', 'UTC')).toBeNull();
+  });
+
+  it('renders workers.dev with default dark mode, theme toggle, sparse-day cleanup, per-day delete, and reset modal', () => {
+    const day1 = Date.UTC(2026, 11, 14, 0, 0, 0);
+    const day2 = Date.UTC(2026, 11, 15, 0, 0, 0);
+    const readings = [
+      // Day 1: full coverage across 7 slots
+      ...Array.from({ length: 24 }, (_, hr) => ({
+        timestampMs: day1 + hr * 3600_000 + 600_000,
+        valueMgDl: 115 + (hr % 4) * 5,
+      })),
+      // Day 2: sparse/incomplete day (only 1 reading -> 1 slot)
+      { timestampMs: day2 + 9 * 3600_000, valueMgDl: 132 },
+    ];
+
+    const html = generateCloudReportHtml({
+      patientName: 'Test User',
+      readings,
+      thresholds: { urgentLow: 54, targetLow: 70, targetHigh: 180, urgentHigh: 250 },
+      days: 7,
+      fromMs: day1 - 86400_000,
+      toMs: day2 + 86400_000,
+      lang: 'tr',
+      unit: 'mg/dL',
+      timeZone: 'UTC',
+      liveSnapshot: {
+        valueMgDl: 132,
+        trendArrow: 3,
+        trendSymbol: '→',
+        trendLabel: 'Stabil',
+        deltaMgDl: 2,
+        deltaMinutes: 1,
+        timestampMs: day2 + 9 * 3600_000,
+        syncedAtMs: day2 + 9 * 3600_000,
+        patientName: 'Test User',
+      },
+      interactiveControls: {
+        lastSyncMs: day2 + 9 * 3600_000,
+      },
+    });
+
+    // Default dark mode enabled on screen & anti-flash script
+    expect(html).toContain('<html lang="tr" dir="ltr" class="dark">');
+    expect(html).toContain("localStorage.getItem('llu_theme')==='light'");
+    expect(html).toContain('id="btnThemeToggle"');
+    expect(html).toContain('toggleTheme()');
+    // Dark theme scoped strictly to @media screen so @media print stays white clinical paper
+    expect(html).toContain('@media screen {');
+    expect(html).toContain('html.dark body { background: #0b1120;');
+    // Sparse day detection (Day 2 has <4 slots -> count = 1)
+    expect(html).toContain('Eksik Günleri Temizle (1)');
+    expect(html).toContain('openCleanSparseModal()');
+    // Per-day delete button with safe data-daykey attribute
+    expect(html).toContain('data-daykey="2026-12-15"');
+    expect(html).toContain('openDeleteDayModal(this.dataset.daykey,this.dataset.daylabel)');
+    // Reset all data button & modal
+    expect(html).toContain('openResetAllModal()');
+    expect(html).toContain('Sıfırdan Başla');
+    expect(html).toContain('/api/readings/delete-days');
+    expect(html).toContain('/api/readings/reset');
+    // Phase-aligned smart live polling helper
+    expect(html).toContain('computeSmartWaitSec');
   });
 });
