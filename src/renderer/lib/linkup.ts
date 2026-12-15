@@ -108,6 +108,7 @@ type GetGeneralRequest = {
 export type CGMGraphResult = {
   connection: any;
   graphData: any[];
+  activeSensors: any[];
   patientName: string;
 };
 
@@ -301,6 +302,9 @@ export async function getCGMGraphData(
     return {
       connection,
       graphData: Array.isArray(payload?.graphData) ? payload.graphData : [],
+      activeSensors: Array.isArray(payload?.activeSensors)
+        ? payload.activeSensors
+        : [],
       patientName,
     };
   } catch (error: any) {

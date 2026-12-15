@@ -26,7 +26,12 @@ import {
   DEFAULT_THRESHOLDS,
   evaluateAlertTrigger,
 } from '../renderer/stores/alertStore';
-import { countries, languages } from '../renderer/config/app';
+import {
+  clampSignalLossMinutes,
+  extractActiveSensorInfo,
+  resolveSensorDisplayState,
+} from '../renderer/lib/sensorStatus';
+import { countries, languages, windowModes } from '../renderer/config/app';
 
 describe('Worldwide LibreView API & Region Resolution', () => {
   it('supports all 12 Abbott LibreView regions', () => {
@@ -361,5 +366,133 @@ describe('Critical-Only Sound Alerts, Local-Only Report Warning & Language Sync'
     });
     expect(htmlEnNoWarn).toContain(getReportStrings('en').doctorNotesTitle);
     expect(htmlEnNoWarn).not.toContain(getReportStrings('en').localOnlyNotice);
+  });
+});
+
+describe('Sensor Warmup, Signal Loss Blank Screen, Floating Modes, Focus Safety & Task Manager Name', () => {
+  it('clamps signal loss timeout strictly to 5..60 minutes with default 15', () => {
+    expect(clampSignalLossMinutes(undefined)).toBe(15);
+    expect(clampSignalLossMinutes('bad')).toBe(15);
+    expect(clampSignalLossMinutes(1)).toBe(5);
+    expect(clampSignalLossMinutes(5)).toBe(5);
+    expect(clampSignalLossMinutes(22.4)).toBe(22);
+    expect(clampSignalLossMinutes(999)).toBe(60);
+  });
+
+  it('detects 60-minute sensor warmup even when an older sensor reading is still present', () => {
+    const nowMs = Date.UTC(2026, 11, 15, 16, 20, 0);
+    const activatedSec = Math.floor((nowMs - 20 * 60_000) / 1000);
+    const oldReadingIso = new Date(nowMs - 25 * 60_000).toISOString();
+
+    const state = resolveSensorDisplayState({
+      connection: {
+        glucoseMeasurement: {
+          ValueInMgPerDl: 145,
+          TrendArrow: 3,
+          FactoryTimestamp: oldReadingIso,
+        },
+      },
+      activeSensors: [{ sensor: { a: activatedSec, w: 60, sn: 'TEST123', pt: 4 } }],
+      nowMs,
+      signalLossMinutes: 15,
+    });
+
+    expect(state.kind).toBe('warmup');
+    if (state.kind === 'warmup') {
+      expect(state.remainingMinutes).toBe(40);
+    }
+  });
+
+  it('handles 2-minute PC clock skew during brand-new sensor warmup', () => {
+    const nowMs = Date.UTC(2026, 11, 15, 16, 0, 0);
+    const activatedSec = Math.floor((nowMs + 45_000) / 1000);
+    const info = extractActiveSensorInfo(null, [{ sensor: { a: activatedSec, w: 60 } }]);
+    expect(info).not.toBeNull();
+
+    const state = resolveSensorDisplayState({
+      connection: {},
+      activeSensors: [{ sensor: { a: activatedSec, w: 60 } }],
+      nowMs,
+      signalLossMinutes: 15,
+    });
+    expect(state.kind).toBe('warmup');
+    if (state.kind === 'warmup') {
+      expect(state.remainingMinutes).toBe(60);
+    }
+  });
+
+  it('blanks display into signalLoss when reading age >= signalLossMinutes and noSensor when absent', () => {
+    const nowMs = Date.UTC(2026, 11, 15, 16, 30, 0);
+    const freshTs = new Date(nowMs - 5 * 60_000).toISOString();
+    const staleTs = new Date(nowMs - 16 * 60_000).toISOString();
+
+    const okState = resolveSensorDisplayState({
+      connection: {
+        glucoseMeasurement: { ValueInMgPerDl: 122, TrendArrow: 4, FactoryTimestamp: freshTs },
+      },
+      activeSensors: [],
+      nowMs,
+      signalLossMinutes: 15,
+    });
+    expect(okState.kind).toBe('ok');
+
+    const lostState = resolveSensorDisplayState({
+      connection: {
+        glucoseMeasurement: { ValueInMgPerDl: 122, TrendArrow: 4, FactoryTimestamp: staleTs },
+      },
+      activeSensors: [],
+      nowMs,
+      signalLossMinutes: 15,
+    });
+    expect(lostState.kind).toBe('signalLoss');
+
+    const custom5mLost = resolveSensorDisplayState({
+      connection: {
+        glucoseMeasurement: { ValueInMgPerDl: 122, TrendArrow: 4, FactoryTimestamp: freshTs },
+      },
+      activeSensors: [],
+      nowMs,
+      signalLossMinutes: 5,
+    });
+    expect(custom5mLost.kind).toBe('signalLoss');
+
+    const noSensorState = resolveSensorDisplayState({
+      connection: {},
+      activeSensors: [],
+      nowMs,
+      signalLossMinutes: 15,
+    });
+    expect(noSensorState.kind).toBe('noSensor');
+  });
+
+  it('exposes only overlay and overlayTransparent window modes (no windowed)', () => {
+    const vals = windowModes.map((m) => m.value);
+    expect(vals).toEqual(['overlay', 'overlayTransparent']);
+    expect(vals).not.toContain('windowed');
+  });
+
+  it('never steals focus in alertHandler and keeps Task Manager FileDescription clean while preserving userData', () => {
+    const alertSrc = fs.readFileSync(
+      path.resolve(__dirname, '../main/alertHandler.ts'),
+      'utf8',
+    );
+    const alertCodeOnly = alertSrc
+      .split(/\r?\n/)
+      .filter((l) => !l.trim().startsWith('//'))
+      .join('\n');
+    expect(alertCodeOnly).toContain('showInactive()');
+    expect(alertCodeOnly).not.toContain('mainWindow.focus()');
+    expect(alertCodeOnly).not.toContain('mainWindow.show()');
+    expect(alertCodeOnly).toContain('shakeWindowWithoutFocus');
+
+    const releasePkg = JSON.parse(
+      fs.readFileSync(
+        path.resolve(__dirname, '../../release/app/package.json'),
+        'utf8',
+      ),
+    );
+    expect(releasePkg.name).toBe('librelinkupdesktop');
+    expect(releasePkg.productName).toBeUndefined();
+    expect(releasePkg.description).toBe('LibreLinkUp Desktop');
   });
 });

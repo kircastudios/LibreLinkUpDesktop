@@ -1,5 +1,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import {
+  clampSignalLossMinutes,
+  DEFAULT_SIGNAL_LOSS_MINUTES,
+} from '@/lib/sensorStatus';
 
 // Standard international clinical consensus defaults (ATTD / ADA: <54, 70-180, >250 mg/dL)
 // Users can enable custom thresholds in Settings -> Alert (e.g. 70-240 mg/dL)
@@ -13,8 +17,11 @@ export const DEFAULT_THRESHOLDS = {
 type AlertSettingsStore = {
   bringToFrontEnabled: boolean;
   flashWindowEnabled: boolean;
+  shakeWindowEnabled: boolean;
   audioAlertEnabled: boolean;
   soundOnlyOnCritical: boolean;
+  signalLossAlertEnabled: boolean;
+  signalLossMinutes: number;
   useCustomSound: boolean;
   overrideThreshold: boolean;
   customTargetLow: number | null;
@@ -26,8 +33,11 @@ type AlertSettingsStore = {
   urgentHighThreshold: number;
   setBringToFrontEnabled: (value: boolean) => void;
   setFlashWindowEnabled: (value: boolean) => void;
+  setShakeWindowEnabled: (value: boolean) => void;
   setAudioAlertEnabled: (value: boolean) => void;
   setSoundOnlyOnCritical: (value: boolean) => void;
+  setSignalLossAlertEnabled: (value: boolean) => void;
+  setSignalLossMinutes: (value: number) => void;
   setUserCustomSoundEnabled: (value: boolean) => void;
   setOverrideThreshold: (value: boolean) => void;
   setCustomTargetLow: (value: number | null) => void;
@@ -121,8 +131,11 @@ const useAlertStore = create<AlertSettingsStore>()(
     (set) => ({
       bringToFrontEnabled: true,
       flashWindowEnabled: true,
+      shakeWindowEnabled: true,
       audioAlertEnabled: true,
       soundOnlyOnCritical: true,
+      signalLossAlertEnabled: true,
+      signalLossMinutes: DEFAULT_SIGNAL_LOSS_MINUTES,
       useCustomSound: false,
       overrideThreshold: false,
       customTargetLow: null,
@@ -136,10 +149,16 @@ const useAlertStore = create<AlertSettingsStore>()(
         set(() => ({ bringToFrontEnabled: value })),
       setFlashWindowEnabled: (value: boolean) =>
         set(() => ({ flashWindowEnabled: value })),
+      setShakeWindowEnabled: (value: boolean) =>
+        set(() => ({ shakeWindowEnabled: value })),
       setAudioAlertEnabled: (value: boolean) =>
         set(() => ({ audioAlertEnabled: value })),
       setSoundOnlyOnCritical: (value: boolean) =>
         set(() => ({ soundOnlyOnCritical: value })),
+      setSignalLossAlertEnabled: (value: boolean) =>
+        set(() => ({ signalLossAlertEnabled: value })),
+      setSignalLossMinutes: (value: number) =>
+        set(() => ({ signalLossMinutes: clampSignalLossMinutes(value) })),
       setUserCustomSoundEnabled: (value: boolean) =>
         set(() => ({ useCustomSound: value })),
       setOverrideThreshold: (value: boolean) =>
@@ -167,7 +186,12 @@ const useAlertStore = create<AlertSettingsStore>()(
         return {
           ...currentState,
           ...p,
+          shakeWindowEnabled: p.shakeWindowEnabled ?? true,
           soundOnlyOnCritical: p.soundOnlyOnCritical ?? true,
+          signalLossAlertEnabled: p.signalLossAlertEnabled ?? true,
+          signalLossMinutes: clampSignalLossMinutes(
+            p.signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES,
+          ),
           useCustomThresholds: p.useCustomThresholds ?? p.overrideThreshold ?? false,
           overrideThreshold: false,
           urgentLowThreshold:

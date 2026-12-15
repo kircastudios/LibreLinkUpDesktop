@@ -1,39 +1,36 @@
-import { CSSProperties, ReactNode } from "react"
-import { motion } from "framer-motion"
+import { CSSProperties, ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 
 type MainTransitionProps = {
-  children: ReactNode
-  className?: string
-  style?: CSSProperties | undefined
-}
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties | undefined;
+};
 
-export function MainTransition({ children, className, style }: MainTransitionProps) {
+// Lightweight CSS-only transition — avoids loading framer-motion runtime in the always-open overlay window
+export function MainTransition({
+  children,
+  className,
+  style,
+}: MainTransitionProps) {
   return (
-    <motion.div
-      className={className}
+    <div
+      className={cn('animate-in fade-in duration-200', className)}
       style={style}
-      initial={{ y: -20, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{duration: 0.45,ease: [0.6, -0.05, 0.01, 0.99]}}
     >
       {children}
-    </motion.div>
-  )
+    </div>
+  );
 }
 
 type HeaderTransitionProps = {
-  children: ReactNode
-}
+  children: ReactNode;
+};
 
 export function HeaderTransition({ children }: HeaderTransitionProps) {
   return (
-    <motion.main
-      className="motion__container"
-      initial={{ x: -40, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{duration: 0.45,ease: [0.6, -0.05, 0.01, 0.99]}}
-    >
+    <main className="motion__container animate-in fade-in duration-200">
       {children}
-    </motion.main>
-  )
+    </main>
+  );
 }

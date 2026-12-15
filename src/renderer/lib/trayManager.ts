@@ -1,36 +1,16 @@
-import { Tray, Menu, nativeImage, BrowserWindow, app, screen } from 'electron';
+import { Tray, Menu, nativeImage, BrowserWindow, app } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 
-// Constants
 const MAX_DISPLAY_NUMBER = 999;
 const MIN_DISPLAY_NUMBER = 0;
-
-const LOW = 54;  // Urgent hypoglycemia default (mg/dL)
-const HIGH = 250; // Urgent hyperglycemia default (mg/dL)
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-// Interfaces
-interface RGBAColor {
-  r: number;
-  g: number;
-  b: number;
-  a?: number;
-}
 
 interface TrayManagerState {
   tray: Tray | null;
   currentNumber: number;
   previousNumber: number;
   displayValue: string;
+  statusText: string | null;
   mainWindow: BrowserWindow | null;
   currentUnit: string;
   urgentLow: number | null;
@@ -41,6 +21,14 @@ interface TrayManagerState {
   trendArrow: number;
 }
 
+const TREND_GLYPHS: Record<number, string> = {
+  1: '↓',
+  2: '↘',
+  3: '→',
+  4: '↗',
+  5: '↑',
+};
+
 // Matches Abbott LibreLinkUp API & trend-arrow.tsx: 1=Down, 2=DownRight, 3=Flat, 4=UpRight, 5=Up
 export const TREND_ARROW_MAP: Record<number, string> = {
   1: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.5 2C7.77614 2 8 2.22386 8 2.5L8 11.2929L11.1464 8.14645C11.3417 7.95118 11.6583 7.95118 11.8536 8.14645C12.0488 8.34171 12.0488 8.65829 11.8536 8.85355L7.85355 12.8536C7.75979 12.9473 7.63261 13 7.5 13C7.36739 13 7.24021 12.9473 7.14645 12.8536L3.14645 8.85355C2.95118 8.65829 2.95118 8.34171 3.14645 8.14645C3.34171 7.95118 3.65829 7.95118 3.85355 8.14645L7 11.2929L7 2.5C7 2.22386 7.22386 2 7.5 2Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg>`,
@@ -50,15 +38,15 @@ export const TREND_ARROW_MAP: Record<number, string> = {
   5: `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.14645 2.14645C7.34171 1.95118 7.65829 1.95118 7.85355 2.14645L11.8536 6.14645C12.0488 6.34171 12.0488 6.65829 11.8536 6.85355C11.6583 7.04882 11.3417 7.04882 11.1464 6.85355L8 3.70711L8 12.5C8 12.7761 7.77614 13 7.5 13C7.22386 13 7 12.7761 7 12.5L7 3.70711L3.85355 6.85355C3.65829 7.04882 3.34171 7.04882 3.14645 6.85355C2.95118 6.65829 2.95118 6.34171 3.14645 6.14645L7.14645 2.14645Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg>`,
 };
 
-const DEFAULT_ARROW_SVG = `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.14645 3.14645C8.34171 2.95118 8.65829 2.95118 8.85355 3.14645L12.8536 7.14645C13.0488 7.34171 13.0488 7.65829 12.8536 7.85355L8.85355 11.8536C8.65829 12.0488 8.34171 12.0488 8.14645 11.8536C7.95118 11.6583 7.95118 11.3417 8.14645 11.1464L11.2929 8H2.5C2.22386 8 2 7.77614 2 7.5C2 7.22386 2.22386 7 2.5 7H11.2929L8.14645 3.85355C7.95118 3.65829 7.95118 3.34171 8.14645 3.14645Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"></path></svg>`;
-
-// Tray Manager Class
+// Lightweight Tray Manager — zero extra hidden Chromium BrowserWindow (~30 MB RAM saved),
+// single cached NativeImage icon (zero per-minute disk I/O), and deduplicated menu/tooltip updates.
 class TrayManager {
   private state: TrayManagerState = {
     tray: null,
     currentNumber: 0,
     previousNumber: 0,
-    displayValue: '0',
+    displayValue: '--',
+    statusText: null,
     mainWindow: null,
     currentUnit: '',
     urgentLow: null,
@@ -69,58 +57,42 @@ class TrayManager {
     trendArrow: 3,
   };
 
-  private tooltipWindow: BrowserWindow | null = null;
-  private isShowingTooltip: boolean = false;
+  private cachedIcon: Electron.NativeImage | null = null;
+  private lastMenuSignature = '';
 
   public updateTargets(targetLow: number, targetHigh: number): void {
     this.state.targetLow = targetLow;
     this.state.targetHigh = targetHigh;
 
-    if (this.state.tray && this.state.currentNumber !== 0) {
-      this.updateExistingTray();
+    if (this.state.tray && this.state.isCreated) {
+      this.updateTrayContextMenuIfChanged();
     }
   }
 
-  // Format number for display: 33.345 → 33.35, 3.3 → 3.3, 3.0 → 3
   private formatDisplayNumber(number: number): string {
     if (number >= MAX_DISPLAY_NUMBER) {
       return MAX_DISPLAY_NUMBER.toString();
     }
-
     if (number <= MIN_DISPLAY_NUMBER) {
       return MIN_DISPLAY_NUMBER.toString();
     }
-
-    // Check if it's a whole number
     if (Number.isInteger(number)) {
       return number.toString();
     }
-
-    // Format to 2 decimal places, but remove trailing .00 and trailing zero after decimal
     const formatted = number.toFixed(2);
-
-    // Remove trailing zeros after decimal point
-    if (formatted.endsWith('.00')) {
-      return formatted.slice(0, -3);
-    } else if (formatted.endsWith('0')) {
-      return formatted.slice(0, -1);
-    }
-
+    if (formatted.endsWith('.00')) return formatted.slice(0, -3);
+    if (formatted.endsWith('0')) return formatted.slice(0, -1);
     return formatted;
   }
 
-  // Main public methods
   public createTray(window: BrowserWindow): void {
-    if (this.state.isCreated && this.state.tray) {
+    if (this.state.isCreated && this.state.tray && !this.state.tray.isDestroyed()) {
       this.state.mainWindow = window;
       return;
     }
 
     this.state.mainWindow = window;
-
-    if (!this.state.isCreated) {
-      this.createStandardTray();
-    }
+    this.createStandardTray();
   }
 
   public destroyTray(): void {
@@ -129,11 +101,7 @@ class TrayManager {
     }
     this.state.tray = null;
     this.state.isCreated = false;
-
-    if (this.tooltipWindow && !this.tooltipWindow.isDestroyed()) {
-      this.tooltipWindow.destroy();
-    }
-    this.tooltipWindow = null;
+    this.lastMenuSignature = '';
   }
 
   public updateTrayNumber(
@@ -147,30 +115,40 @@ class TrayManager {
   ): void {
     this.state.previousNumber = this.state.currentNumber;
 
-    const clampedNumber = this.clampNumber(newNumber);
+    const clampedNumber = Math.max(
+      MIN_DISPLAY_NUMBER,
+      Math.min(MAX_DISPLAY_NUMBER, newNumber),
+    );
     this.state.currentNumber = clampedNumber;
     this.state.displayValue = this.formatDisplayNumber(clampedNumber);
+    this.state.statusText = null;
     this.state.currentUnit = unit;
 
     if (targetLow !== undefined && targetHigh !== undefined) {
       this.state.targetLow = targetLow;
       this.state.targetHigh = targetHigh;
     }
-
     if (urgentHigh !== undefined && Number.isFinite(urgentHigh)) {
       this.state.urgentHigh = urgentHigh;
     }
-
     if (urgentLow !== undefined && Number.isFinite(urgentLow)) {
       this.state.urgentLow = urgentLow;
     }
-
     if (trendArrow !== undefined) {
       this.state.trendArrow = trendArrow;
     }
 
     if (this.state.tray && this.state.isCreated) {
-      this.updateExistingTray();
+      this.updateTrayContextMenuIfChanged();
+    }
+  }
+
+  public updateTrayStatus(statusLabel: string): void {
+    this.state.currentNumber = 0;
+    this.state.displayValue = '--';
+    this.state.statusText = statusLabel;
+    if (this.state.tray && this.state.isCreated) {
+      this.updateTrayContextMenuIfChanged();
     }
   }
 
@@ -182,142 +160,60 @@ class TrayManager {
     return this.state.isCreated;
   }
 
-  private clampNumber(number: number): number {
-    return Math.max(MIN_DISPLAY_NUMBER, Math.min(MAX_DISPLAY_NUMBER, number));
-  }
+  private getOrLoadIcon(): Electron.NativeImage {
+    if (this.cachedIcon) return this.cachedIcon;
 
-  private createStandardTray(): void {
-    try {
-      const trayIcon = this.createIconFromFile();
-      this.createTrayInstance(trayIcon);
-    } catch (error) {
-      console.error('PNG icon failed, trying fallback icon:', error);
-      const trayIcon = this.createSimpleIcon();
-      this.createTrayInstance(trayIcon);
-    }
-  }
+    const possibleAssetDirs = [
+      path.join(app.getAppPath(), 'assets'),
+      path.join(process.resourcesPath, 'assets'),
+      path.join(__dirname, 'assets'),
+      path.join(__dirname, '..', 'assets'),
+      path.join(__dirname, '..', '..', 'assets'),
+    ];
 
-  private createIconFromFile(): Electron.NativeImage {
-    try {
-      // Try multiple possible asset directories for both dev and production
-      const possibleAssetDirs = [
-        path.join(app.getAppPath(), 'assets'),
-        path.join(process.resourcesPath, 'assets'),
-        path.join(__dirname, 'assets'),
-        path.join(__dirname, '..', 'assets'),
-        path.join(__dirname, '..', '..', 'assets'),
-        path.join(process.cwd(), 'assets'),
-      ];
-
-      for (const assetsDir of possibleAssetDirs) {
-        if (fs.existsSync(assetsDir)) {
-          console.log('Checking assets directory:', assetsDir);
-
-          // Platform-specific icon loading
-          let iconPath: string | null = null;
-
-          switch (process.platform) {
-            case 'darwin': // macOS
-              // Use 16x16 icon as the standard for macOS tray
-              const macIconPath16 = path.join(assetsDir, 'tray-logo-16.png');
-              const macIconPath16Retina = path.join(assetsDir, 'tray-logo-16@2x.png');
-
-              if (fs.existsSync(macIconPath16)) {
-                iconPath = macIconPath16;
-                console.log('Found macOS 16x16 icon:', macIconPath16);
-
-                // Check for @2x version for Retina displays
-                if (fs.existsSync(macIconPath16Retina)) {
-                  console.log('Found macOS 16x16@2x icon for Retina:', macIconPath16Retina);
-                }
-              }
-              break;
-
-            default:
-              // Use original tray-logo.png for Windows and Linux
-              const originalIconPath = path.join(assetsDir, 'tray-logo.png');
-              if (fs.existsSync(originalIconPath)) {
-                iconPath = originalIconPath;
-                console.log('Found original icon:', originalIconPath);
-              }
-              break;
-          }
-
-          // If platform-specific icon found, use it
-          if (iconPath) {
-            const icon = nativeImage.createFromPath(iconPath);
-
-            // For macOS, try to add @2x version for Retina displays
-            if (process.platform === 'darwin' && iconPath.includes('tray-logo-16.png')) {
-              const retinaPath = iconPath.replace('tray-logo-16.png', 'tray-logo-16@2x.png');
-              if (fs.existsSync(retinaPath)) {
-                console.log('Adding @2x version for Retina display:', retinaPath);
-                // Electron will automatically use the @2x version on Retina displays
-                // when both files exist with the same base name
-              }
-            }
-
-            // Don't use template mode - it makes colored icons appear black
-            // Template mode only works with monochromatic (black/white) icons
-            // icon.setTemplateImage(true);
-
-            return icon;
-          }
-        }
+    for (const assetsDir of possibleAssetDirs) {
+      if (!fs.existsSync(assetsDir)) continue;
+      const fileName =
+        process.platform === 'darwin' ? 'tray-logo-16.png' : 'tray-logo.png';
+      const iconPath = path.join(assetsDir, fileName);
+      if (fs.existsSync(iconPath)) {
+        this.cachedIcon = nativeImage.createFromPath(iconPath);
+        return this.cachedIcon;
       }
-
-      console.error('No PNG icon found in any of the expected locations');
-      console.error('App path:', app.getAppPath());
-      console.error('Resources path:', process.resourcesPath);
-      console.error('Current working directory:', process.cwd());
-      console.error('__dirname:', __dirname);
-      throw new Error('No PNG icon found');
-    } catch (error) {
-      console.error('Failed to load icon from file:', error);
-      throw error;
     }
+
+    this.cachedIcon = this.createSimpleIcon();
+    return this.cachedIcon;
   }
 
   private createSimpleIcon(): Electron.NativeImage {
     const size = 16;
     const buffer = Buffer.alloc(size * size * 4);
-
-    // Fill with transparent background
-    buffer.fill(0);
-
-    const centerX = size / 2;
-    const centerY = size / 2;
+    const center = size / 2;
     const radius = 6;
-
-    // Draw orange circle
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const dx = x - centerX;
-        const dy = y - centerY;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-
-        if (distance <= radius) {
-          const index = (y * size + x) * 4;
-          // Orange color #F30 (255, 51, 0) in BGRA format
-          buffer[index] = 0;      // Blue
-          buffer[index + 1] = 51; // Green
-          buffer[index + 2] = 255; // Red
-          buffer[index + 3] = 255; // Alpha
+        const dx = x - center;
+        const dy = y - center;
+        if (dx * dx + dy * dy <= radius * radius) {
+          const idx = (y * size + x) * 4;
+          buffer[idx] = 0;
+          buffer[idx + 1] = 51;
+          buffer[idx + 2] = 255;
+          buffer[idx + 3] = 255;
         }
       }
     }
-
-    return nativeImage.createFromBuffer(buffer, {
-      width: size,
-      height: size
-    });
+    return nativeImage.createFromBuffer(buffer, { width: size, height: size });
   }
 
-  private createTrayInstance(icon: Electron.NativeImage): void {
+  private createStandardTray(): void {
     try {
-      this.state.tray = new Tray(icon);
+      const trayIcon = this.getOrLoadIcon();
+      this.state.tray = new Tray(trayIcon);
       this.setupTrayEventListeners();
-      this.updateTrayContextMenu();
+      this.lastMenuSignature = '';
+      this.updateTrayContextMenuIfChanged();
       this.state.isCreated = true;
     } catch (error) {
       console.error('Failed to create tray instance:', error);
@@ -328,254 +224,53 @@ class TrayManager {
   private setupTrayEventListeners(): void {
     if (!this.state.tray) return;
 
-    this.createTooltipWindow();
-
     this.state.tray.on('click', () => {
       if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
         if (this.state.mainWindow.isVisible()) {
           this.state.mainWindow.hide();
         } else {
-          this.state.mainWindow.show();
-          this.state.mainWindow.focus();
+          this.state.mainWindow.showInactive();
         }
-        this.updateTrayContextMenu();
-      }
-      this.hideTooltip();
-    });
-
-    // Show custom tooltip on mouse enter
-    this.state.tray.on('mouse-enter', () => {
-      if (this.tooltipWindow && !this.tooltipWindow.isDestroyed()) {
-        this.updateTooltipContent();
-        this.showTooltip();
+        this.updateTrayContextMenuIfChanged(true);
       }
     });
-
-    // Hide custom tooltip on mouse leave
-    this.state.tray.on('mouse-leave', () => {
-      this.hideTooltip();
-    });
   }
 
-  private createTooltipWindow(): void {
-    if (this.tooltipWindow && !this.tooltipWindow.isDestroyed()) return;
-
-    this.tooltipWindow = new BrowserWindow({
-      width: 200,
-      height: 120,
-      show: false,
-      frame: false,
-      resizable: false,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-      },
-    });
-    this.tooltipWindow.isTrayTooltip = true;
-
-    // Load the tooltip HTML content
-    this.tooltipWindow.loadURL(
-      `data:text/html;charset=utf-8,${encodeURIComponent(this.getTooltipHTML())}`,
-    );
-
-    this.tooltipWindow.on('blur', () => {
-      this.hideTooltip();
-    });
-
-    this.tooltipWindow.on('closed', () => {
-      this.tooltipWindow = null;
-    });
-  }
-
-  private getTooltipHTML(): string {
-    const { displayValue, currentUnit, currentNumber, trendArrow } = this.state;
-
-    // Get background color and convert to CSS string
-    const bgColor = this.rgbToCss(this.getBackgroundColorForGlucoseLevel(currentNumber));
-    const textColor = this.rgbToCss(this.getColorForGlucoseLevel(currentNumber));
-
-    const trendSvg = TREND_ARROW_MAP[trendArrow] || DEFAULT_ARROW_SVG;
-
-    return `
-  <!DOCTYPE html>
-  <html>
-  <head>
-    <meta charset="UTF-8">
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-      }
-
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        background: ${bgColor};
-        color: ${textColor};
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-direction: column;
-        box-sizing: border-box;
-        user-select: none;
-        -webkit-user-select: none;
-      }
-
-      .glucose-value {
-        font-size: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        text-align: center;
-      }
-
-      .trend-arrow-container {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.25);
-      }
-
-      .trend-arrow {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 20px;
-        height: 20px;
-      }
-
-      .trend-arrow svg {
-        width: 100%;
-        height: 100%;
-        color: white;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="glucose-value">
-      <span>${escapeHtml(displayValue)}</span>
-      <span>${escapeHtml(currentUnit)}</span>
-      <div class="trend-arrow-container">
-        <div class="trend-arrow">${trendSvg}</div>
-      </div>
-    </div>
-  </body>
-  </html>`;
-  }
-
-  private showTooltip(): void {
-    if (
-      !this.state.tray ||
-      this.state.tray.isDestroyed() ||
-      !this.tooltipWindow ||
-      this.tooltipWindow.isDestroyed()
-    ) {
-      return;
-    }
-
-    try {
-      const trayBounds = this.state.tray.getBounds();
-      const windowBounds = this.tooltipWindow.getBounds();
-      const display = screen.getDisplayNearestPoint({
-        x: trayBounds.x,
-        y: trayBounds.y,
-      });
-      const wa = display.workArea;
-
-      let x = Math.round(
-        trayBounds.x + (trayBounds.width - windowBounds.width) / 2,
-      );
-      const aboveY = Math.round(trayBounds.y - windowBounds.height - 5);
-      const belowY = Math.round(trayBounds.y + trayBounds.height + 5);
-      let y = aboveY >= wa.y ? aboveY : belowY;
-
-      x = Math.max(
-        wa.x + 4,
-        Math.min(x, wa.x + wa.width - windowBounds.width - 4),
-      );
-      y = Math.max(
-        wa.y + 4,
-        Math.min(y, wa.y + wa.height - windowBounds.height - 4),
-      );
-
-      this.tooltipWindow.setPosition(x, y);
-      this.tooltipWindow.show();
-      this.isShowingTooltip = true;
-    } catch (error) {
-      console.error('Error showing tooltip:', error);
-    }
-  }
-
-  private hideTooltip(): void {
-    if (this.tooltipWindow && !this.tooltipWindow.isDestroyed()) {
-      this.tooltipWindow.hide();
-      this.isShowingTooltip = false;
-    }
-  }
-
-  private updateTooltipContent(): void {
-    if (this.tooltipWindow && !this.tooltipWindow.isDestroyed()) {
-      this.tooltipWindow.loadURL(
-        `data:text/html;charset=utf-8,${encodeURIComponent(this.getTooltipHTML())}`,
-      );
-    }
-  }
-
-  private updateExistingTray(): void {
-    if (!this.state.tray || this.state.tray.isDestroyed() || !this.state.isCreated) return;
-
-    try {
-      const newIcon = this.createIconFromFile();
-      this.state.tray.setImage(newIcon);
-      this.updateTooltipContent();
-      this.updateTrayContextMenu();
-      this.notifyRenderer();
-    } catch (error) {
-      console.error('Error updating tray icon:', error);
-      try {
-        const newIcon = this.createSimpleIcon();
-        this.state.tray.setImage(newIcon);
-      } catch (fallbackError) {
-        console.error('Fallback icon also failed:', fallbackError);
-      }
-      this.updateTooltipContent();
-      this.updateTrayContextMenu();
-    }
-  }
-
-  private updateTrayContextMenu(): void {
+  private updateTrayContextMenuIfChanged(force = false): void {
     if (!this.state.tray || this.state.tray.isDestroyed()) return;
-
-    let targetLowLabel = String(Math.round(this.state.targetLow));
-    let targetHighLabel = String(Math.round(this.state.targetHigh));
-    let targetUnit = 'mg/dL';
-
-    // Convert targets to mmol/L if current unit is mmol/L
-    if (this.state.currentUnit === 'mmol/L') {
-      targetLowLabel = (this.state.targetLow / 18.0182).toFixed(1);
-      targetHighLabel = (this.state.targetHigh / 18.0182).toFixed(1);
-      targetUnit = 'mmol/L';
-    }
-
-    const nativeTip = this.state.currentNumber > 0
-      ? `LibreLinkUpDesktop: ${this.state.displayValue} ${this.state.currentUnit}`
-      : 'LibreLinkUpDesktop';
-    this.state.tray.setToolTip(nativeTip);
 
     const isWindowVisible =
       this.state.mainWindow && !this.state.mainWindow.isDestroyed()
         ? this.state.mainWindow.isVisible()
         : false;
 
+    const glyph = TREND_GLYPHS[this.state.trendArrow] || '→';
+    const sig = `${this.state.statusText ?? ''}|${this.state.displayValue}|${this.state.currentUnit}|${glyph}|${this.state.targetLow}|${this.state.targetHigh}|${isWindowVisible}`;
+    if (!force && sig === this.lastMenuSignature) {
+      return;
+    }
+    this.lastMenuSignature = sig;
+
+    let targetLowLabel = String(Math.round(this.state.targetLow));
+    let targetHighLabel = String(Math.round(this.state.targetHigh));
+    let targetUnit = 'mg/dL';
+    if (this.state.currentUnit === 'mmol/L') {
+      targetLowLabel = (this.state.targetLow / 18.0182).toFixed(1);
+      targetHighLabel = (this.state.targetHigh / 18.0182).toFixed(1);
+      targetUnit = 'mmol/L';
+    }
+
+    const readingLine = this.state.statusText
+      ? this.state.statusText
+      : this.state.currentNumber > 0
+        ? `${this.state.displayValue} ${this.state.currentUnit} ${glyph}`
+        : '--';
+
+    this.state.tray.setToolTip(`LibreLinkUp Desktop: ${readingLine}`);
+
     const contextMenuTemplate: Electron.MenuItemConstructorOptions[] = [
       {
-        label: `Blood Sugar: ${this.state.displayValue} ${this.state.currentUnit}`,
+        label: `Glucose: ${readingLine}`,
         enabled: false,
       },
       {
@@ -583,102 +278,38 @@ class TrayManager {
         enabled: false,
       },
       { type: 'separator' },
+      !isWindowVisible
+        ? {
+            label: 'Show App',
+            click: () => {
+              if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
+                if (this.state.mainWindow.isMinimized()) {
+                  this.state.mainWindow.restore();
+                }
+                this.state.mainWindow.showInactive();
+              }
+              setTimeout(() => this.updateTrayContextMenuIfChanged(true), 100);
+            },
+          }
+        : {
+            label: 'Hide App',
+            click: () => {
+              if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
+                this.state.mainWindow.hide();
+              }
+              setTimeout(() => this.updateTrayContextMenuIfChanged(true), 100);
+            },
+          },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
     ];
 
-    if (!isWindowVisible) {
-      contextMenuTemplate.push({
-        label: 'Show App',
-        click: () => {
-          if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
-            if (this.state.mainWindow.isMinimized()) {
-              this.state.mainWindow.restore();
-            }
-            this.state.mainWindow.show();
-            this.state.mainWindow.focus();
-          }
-          setTimeout(() => this.updateTrayContextMenu(), 100);
-        }
-      });
-    } else {
-      contextMenuTemplate.push({
-        label: 'Hide App',
-        click: () => {
-          if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
-            this.state.mainWindow.hide();
-          }
-          setTimeout(() => this.updateTrayContextMenu(), 100);
-        }
-      });
-    }
-
-    contextMenuTemplate.push(
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() }
-    );
-
-    const contextMenu = Menu.buildFromTemplate(contextMenuTemplate);
-    this.state.tray.setContextMenu(contextMenu);
-  }
-
-  private notifyRenderer(): void {
-    if (this.state.mainWindow && !this.state.mainWindow.isDestroyed()) {
-      this.state.mainWindow.webContents.send(
-        'tray-number-updated',
-        this.state.currentNumber,
-      );
-    }
-  }
-
-  // Color utility methods
-  private getBackgroundColorForGlucoseLevel(level: number): RGBAColor {
-    const targetLow = this.state.targetLow;
-    const targetHigh = this.state.targetHigh;
-    const urgentLow =
-      this.state.urgentLow !== null
-        ? Math.min(this.state.urgentLow, targetLow)
-        : Math.min(LOW, targetLow);
-    const urgentHigh =
-      this.state.urgentHigh !== null
-        ? Math.max(this.state.urgentHigh, targetHigh)
-        : Math.max(HIGH, targetHigh);
-
-    // Convert level to mg/dL for consistent comparison if unit is mmol/L
-    const levelInMgPerDl =
-      this.state.currentUnit === 'mmol/L' ? level * 18.0182 : level;
-
-    if (levelInMgPerDl < urgentLow) {
-      return { r: 220, g: 38, b: 38, a: 255 }; // bg-red-600
-    }
-
-    if (levelInMgPerDl < targetLow) {
-      return { r: 239, g: 68, b: 68, a: 255 }; // bg-red-500
-    }
-
-    if (levelInMgPerDl > urgentHigh) {
-      return { r: 249, g: 115, b: 22, a: 255 }; // bg-orange-500
-    }
-
-    if (levelInMgPerDl > targetHigh) {
-      return { r: 234, g: 179, b: 8, a: 255 }; // bg-yellow-500
-    }
-
-    return { r: 34, g: 197, b: 94, a: 255 }; // bg-green-500
-  }
-
-  private getColorForGlucoseLevel(level: number): RGBAColor {
-    return { r: 255, g: 255, b: 255, a: 255 };
-  }
-
-  // Add helper method to convert RGB to CSS string
-  private rgbToCss(color: RGBAColor): string {
-    return `rgb(${color.r}, ${color.g}, ${color.b})`;
+    this.state.tray.setContextMenu(Menu.buildFromTemplate(contextMenuTemplate));
   }
 }
 
-// Create singleton instance
 const trayManager = new TrayManager();
 
-// Export public API
 export const createTray = (window: BrowserWindow) => trayManager.createTray(window);
 export const updateTrayNumber = (
   newNumber: number,
@@ -698,6 +329,8 @@ export const updateTrayNumber = (
     urgentHigh,
     urgentLow,
   );
+export const updateTrayStatus = (statusLabel: string) =>
+  trayManager.updateTrayStatus(statusLabel);
 export const updateTrayTargets = (targetLow: number, targetHigh: number) =>
   trayManager.updateTargets(targetLow, targetHigh);
 export const destroyTray = () => trayManager.destroyTray();

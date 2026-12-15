@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import SettingsLayout from '@/layouts/settings-layout';
 import { DEFAULT_THRESHOLDS, useAlertStore } from '@/stores/alertStore';
+import {
+  clampSignalLossMinutes,
+  DEFAULT_SIGNAL_LOSS_MINUTES,
+  MAX_SIGNAL_LOSS_MINUTES,
+  MIN_SIGNAL_LOSS_MINUTES,
+} from '@/lib/sensorStatus';
 import { useTranslation } from 'react-i18next';
 import {
   uploadCustomAlertSoundFile,
@@ -22,8 +28,11 @@ export default function SettingsAlertPage() {
   const {
     bringToFrontEnabled,
     flashWindowEnabled,
+    shakeWindowEnabled,
     audioAlertEnabled,
     soundOnlyOnCritical,
+    signalLossAlertEnabled,
+    signalLossMinutes,
     useCustomSound,
     useCustomThresholds,
     urgentLowThreshold,
@@ -32,8 +41,11 @@ export default function SettingsAlertPage() {
     urgentHighThreshold,
     setBringToFrontEnabled,
     setFlashWindowEnabled,
+    setShakeWindowEnabled,
     setAudioAlertEnabled,
     setSoundOnlyOnCritical,
+    setSignalLossAlertEnabled,
+    setSignalLossMinutes,
     setUserCustomSoundEnabled,
     setUseCustomThresholds,
     setUrgentLowThreshold,
@@ -54,6 +66,11 @@ export default function SettingsAlertPage() {
   const [uHighStr, setUHighStr] = useState(
     String(urgentHighThreshold ?? DEFAULT_THRESHOLDS.urgentHigh),
   );
+  const [signalLossStr, setSignalLossStr] = useState(
+    String(
+      clampSignalLossMinutes(signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES),
+    ),
+  );
 
   useEffect(() => {
     setULowStr(String(urgentLowThreshold ?? DEFAULT_THRESHOLDS.urgentLow));
@@ -66,6 +83,22 @@ export default function SettingsAlertPage() {
     highThreshold,
     urgentHighThreshold,
   ]);
+
+  useEffect(() => {
+    setSignalLossStr(
+      String(
+        clampSignalLossMinutes(
+          signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES,
+        ),
+      ),
+    );
+  }, [signalLossMinutes]);
+
+  const commitSignalLossInput = () => {
+    const clamped = clampSignalLossMinutes(signalLossStr);
+    setSignalLossMinutes(clamped);
+    setSignalLossStr(String(clamped));
+  };
 
   const handleApplyChanges = () => {
     const uLow = Number(uLowStr);
@@ -246,13 +279,117 @@ export default function SettingsAlertPage() {
           )}
         </div>
 
+        <div className="rounded-lg border border-border p-4 space-y-4">
+          <div className="flex flex-row items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-semibold">
+                {t('SignalLossAlertTitle')}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {t('SignalLossAlertDesc', {
+                  minutes: clampSignalLossMinutes(
+                    signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES,
+                  ),
+                })}
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={signalLossAlertEnabled ?? true}
+              onChange={(checked) => setSignalLossAlertEnabled(checked)}
+            />
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-border">
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-xs text-foreground/70">
+                {t('SignalLossTimeoutLabel')}
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  className="w-20 h-8 text-center"
+                  min={MIN_SIGNAL_LOSS_MINUTES}
+                  max={MAX_SIGNAL_LOSS_MINUTES}
+                  value={signalLossStr}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setSignalLossStr(raw);
+                    const v = Number(raw);
+                    if (
+                      raw.trim() !== '' &&
+                      Number.isFinite(v) &&
+                      v >= MIN_SIGNAL_LOSS_MINUTES &&
+                      v <= MAX_SIGNAL_LOSS_MINUTES
+                    ) {
+                      setSignalLossMinutes(v);
+                    }
+                  }}
+                  onBlur={commitSignalLossInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitSignalLossInput();
+                  }}
+                />
+                <span className="text-xs text-muted-foreground">
+                  {t('MinutesUnit')}
+                </span>
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={MIN_SIGNAL_LOSS_MINUTES}
+              max={MAX_SIGNAL_LOSS_MINUTES}
+              step={1}
+              value={clampSignalLossMinutes(
+                signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES,
+              )}
+              onChange={(e) => setSignalLossMinutes(Number(e.target.value))}
+              className="w-full accent-primary cursor-pointer"
+            />
+
+            <div className="flex flex-wrap gap-1.5">
+              {[5, 10, 15, 30, 45, 60].map((m) => {
+                const active =
+                  clampSignalLossMinutes(
+                    signalLossMinutes ?? DEFAULT_SIGNAL_LOSS_MINUTES,
+                  ) === m;
+                return (
+                  <Button
+                    key={m}
+                    type="button"
+                    size="sm"
+                    variant={active ? 'default' : 'outline'}
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => setSignalLossMinutes(m)}
+                  >
+                    {m} {t('MinutesUnit')}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         <div className="text-muted-foreground text-sm">{t('ALERT_DESCRIPTION')}</div>
 
-        <div className="flex flex-row justify-between gap-4">
-          <p className="text-muted-foreground">{t('Bring Window to Front')}</p>
+        <div className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <p className="text-muted-foreground">{t('Bring Window to Front')}</p>
+            <p className="text-xs text-muted-foreground/80">
+              {t('BringToFrontNoFocusDesc')}
+            </p>
+          </div>
           <ToggleSwitch
             checked={bringToFrontEnabled}
             onChange={(checked) => setBringToFrontEnabled(checked)}
+          />
+        </div>
+
+        <div className="flex flex-row justify-between gap-4">
+          <p className="text-muted-foreground">{t('ShakeWindowLabel')}</p>
+          <ToggleSwitch
+            checked={shakeWindowEnabled ?? true}
+            onChange={(checked) => setShakeWindowEnabled(checked)}
           />
         </div>
 

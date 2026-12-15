@@ -1,7 +1,8 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import { useAuthStore } from '../stores/auth'
-import CryptoJS from 'crypto-js';
+import sha256 from 'crypto-js/sha256';
+import Hex from 'crypto-js/enc-hex';
 import { getCGMData } from '@/lib/linkup';
 
 export function cn(...inputs: ClassValue[]) {
@@ -16,16 +17,53 @@ export async function setWindowMode(mode: string) {
   await window.electron.ipcRenderer.sendMessage('set-window-mode', mode)
 }
 
-export async function getWindowMode() {
-  return await window.electron.ipcRenderer.invoke('get-window-mode')
+export async function getWindowMode(): Promise<'overlay' | 'overlayTransparent'> {
+  const mode = await window.electron.ipcRenderer.invoke('get-window-mode')
+  return mode === 'overlayTransparent' ? 'overlayTransparent' : 'overlay'
+}
+
+export async function getAlwaysOnTop(): Promise<boolean> {
+  if (window.electron?.ipcRenderer) {
+    return Boolean(await window.electron.ipcRenderer.invoke('get-always-on-top'))
+  }
+  return true
+}
+
+export async function setAlwaysOnTop(flag: boolean): Promise<{ ok: boolean; alwaysOnTop: boolean }> {
+  if (window.electron?.ipcRenderer) {
+    return await window.electron.ipcRenderer.invoke('set-always-on-top', flag)
+  }
+  return { ok: false, alwaysOnTop: flag }
+}
+
+export function setWindowPresentation(kind: 'auth' | 'dashboard') {
+  if (window.electron?.ipcRenderer) {
+    window.electron.ipcRenderer.sendMessage('set-window-presentation', kind)
+  }
+}
+
+export function minimizeCurrentWindow() {
+  if (window.electron?.ipcRenderer) {
+    window.electron.ipcRenderer.sendMessage('window-minimize')
+  }
+}
+
+export function closeCurrentWindow() {
+  if (window.electron?.ipcRenderer) {
+    window.electron.ipcRenderer.sendMessage('window-close')
+  }
 }
 
 export async function setLocalStorageWindowMode(mode: string) {
-  await localStorage.setItem('windowMode', mode);
+  const safeMode = mode === 'overlayTransparent' ? 'overlayTransparent' : 'overlay';
+  if (localStorage.getItem('windowMode') !== safeMode) {
+    localStorage.setItem('windowMode', safeMode);
+  }
 }
 
-export async function getLocalStorageWindowMode(): Promise<string> {
-  return await localStorage.getItem('windowMode') as string;
+export async function getLocalStorageWindowMode(): Promise<'overlay' | 'overlayTransparent'> {
+  const saved = localStorage.getItem('windowMode');
+  return saved === 'overlayTransparent' ? 'overlayTransparent' : 'overlay';
 }
 
 export async function setRedirectTo (path: string) {
@@ -87,7 +125,7 @@ export function getUserUnit(): string {
 }
 
 export function hash256(input: string): string {
-  return CryptoJS.SHA256(input).toString(CryptoJS.enc.Hex);
+  return sha256(input).toString(Hex);
 }
 
 export async function getGlucoseValueForTray(token: string, country: string, accountId: string): Promise<number> {
@@ -136,6 +174,14 @@ export function updateTrayNumber(
   }
 }
 
+export function updateTrayStatus(statusLabel: string) {
+  const trayVisible = localStorage.getItem('trayVisible') !== '0';
+  if (!trayVisible) return;
+  if (window.electron?.ipcRenderer) {
+    window.electron.ipcRenderer.sendMessage('update-tray-status', statusLabel);
+  }
+}
+
 
 export const getTrayVisibility = (): boolean => {
   const trayVisible = localStorage.getItem('trayVisible');
@@ -143,7 +189,10 @@ export const getTrayVisibility = (): boolean => {
 };
 
 export const setTrayVisibility = async (visible: boolean) => {
-  localStorage.setItem('trayVisible', visible ? '1' : '0');
+  const nextVal = visible ? '1' : '0';
+  if (localStorage.getItem('trayVisible') !== nextVal) {
+    localStorage.setItem('trayVisible', nextVal);
+  }
 
   if (visible) {
     await window.electron.ipcRenderer.sendMessage('create-tray');

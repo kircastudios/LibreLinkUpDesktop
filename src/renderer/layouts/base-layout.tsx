@@ -16,10 +16,10 @@ export function BaseLayout({ children, className }: Props) {
   const language = useAuthStore((state) => state.language)
 
   useEffect(() => {
-    if (language) {
+    if (language && i18n.language !== language) {
       i18n.changeLanguage(language)
     }
-  }, [language])
+  }, [language, i18n])
 
   return (
     <ThemeProvider>

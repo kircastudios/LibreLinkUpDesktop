@@ -1,7 +1,7 @@
 {
   "name": "librelinkupdesktop",
-  "version": "0.2.0",
-  "description": "Desktop application that monitors blood glucose from LibreLinkUp with worldwide API routing, clinical CGM/AGP doctor PDF reports, and 24/7 cloud sync",
+  "version": "0.3.0",
+  "description": "LibreLinkUp Desktop",
   "license": "Apache-2.0",
   "author": "Crazy Marvin & Contributors (original), enhanced fork by kircastudios",
   "homepage": "https://github.com/kircastudios/LibreLinkUpDesktop",

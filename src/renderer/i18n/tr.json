@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Yalnızca Yerel (Program Açıkken)",
   "OnbCriticalSoundNote": "Sesli uyarılar varsayılan olarak yalnızca kritik eşiklerde (<{{uLow}} veya >{{uHigh}} mg/dL) çalar. Ayarlar → Uyarılar kısmından değiştirebilirsiniz.",
   "OnbBackToAppBtn": "Kaydet ve Dön",
-  "OnbStartAppBtn": "Takibi Başlat"
+  "OnbStartAppBtn": "Takibi Başlat",
+  "PinAlwaysOnTopTooltip": "Her Zaman Üstte Sabitle (Pin)",
+  "UnpinAlwaysOnTopTooltip": "Üstte Sabitlemeyi Kaldır",
+  "SensorWarmupShort": "Isınma: {{minutes}} dk",
+  "SignalLostShort": "Sinyal Yok",
+  "SignalLostAgeHint": "Son ölçüm {{minutes}} dk önce",
+  "NoSensorShort": "Sensör Yok",
+  "SignalLossAlertTitle": "Sinyal Kaybı Uyarısı",
+  "SignalLossAlertDesc": "{{minutes}} dakika boyunca yeni ölçüm gelmezse ekran temizlenir ve sinyal kaybı uyarısı verilir.",
+  "SignalLossTimeoutLabel": "Sinyal Kaybı Süresi (5–60 dk)",
+  "MinutesUnit": "dk",
+  "ShakeWindowLabel": "Uyarı Sırasında Pencereyi Titret",
+  "BringToFrontNoFocusDesc": "Oyun veya aktif uygulamalardan odağı (focus) çalmadan pencereyi öne getirir."
 }

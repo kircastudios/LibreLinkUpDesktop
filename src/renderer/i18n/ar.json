@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "محلي فقط (أثناء فتح التطبيق)",
   "OnbCriticalSoundNote": "تعمل أصوات التنبيه افتراضياً للحالات الحرجة فقط (<{{uLow}} أو >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "حفظ والعودة",
-  "OnbStartAppBtn": "بدء المتابعة"
+  "OnbStartAppBtn": "بدء المتابعة",
+  "PinAlwaysOnTopTooltip": "تثبيت في المقدمة دائماً",
+  "UnpinAlwaysOnTopTooltip": "إلغاء التثبيت في المقدمة",
+  "SensorWarmupShort": "إحماء الحساس: {{minutes}} د",
+  "SignalLostShort": "لا توجد إشارة",
+  "SignalLostAgeHint": "آخر قراءة منذ {{minutes}} د",
+  "NoSensorShort": "لا يوجد حساس",
+  "SignalLossAlertTitle": "تنبيه فقدان الإشارة",
+  "SignalLossAlertDesc": "إصدار تنبيه وإخفاء القراءة عند عدم وصول بيانات لمدة {{minutes}} دقيقة.",
+  "SignalLossTimeoutLabel": "مدة فقدان الإشارة (5–60 دقيقة)",
+  "MinutesUnit": "د",
+  "ShakeWindowLabel": "هزّ النافذة عند التنبيه",
+  "BringToFrontNoFocusDesc": "يُظهر النافذة في الأعلى دون سحب التركيز من الألعاب أو التطبيقات النشطة."
 }

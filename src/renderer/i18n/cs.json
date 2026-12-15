@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Pouze lokálně (při spuštěné aplikaci)",
   "OnbCriticalSoundNote": "Zvuk upozornění ve výchozím stavu hraje pouze při kritických hodnotách (<{{uLow}} nebo >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Uložit a vrátit se",
-  "OnbStartAppBtn": "Spustit sledování"
+  "OnbStartAppBtn": "Spustit sledování",
+  "PinAlwaysOnTopTooltip": "Připnout vždy navrchu",
+  "UnpinAlwaysOnTopTooltip": "Odepnout z vrchu",
+  "SensorWarmupShort": "Zahřívání: {{minutes}} min",
+  "SignalLostShort": "Bez signálu",
+  "SignalLostAgeHint": "Poslední měření před {{minutes}} min",
+  "NoSensorShort": "Bez senzoru",
+  "SignalLossAlertTitle": "Upozornění na ztrátu signálu",
+  "SignalLossAlertDesc": "Upozornit a vyčistit obrazovku, pokud {{minutes}} minut nedorazí nová data.",
+  "SignalLossTimeoutLabel": "Prodleva ztráty signálu (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Zatřást oknem při upozornění",
+  "BringToFrontNoFocusDesc": "Zobrazí okno navrchu bez sebrání fokusu hrám nebo aktivním aplikacím."
 }

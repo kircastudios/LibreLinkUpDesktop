@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { getAlertSoundFile, triggerWarningAlert } from '@/lib/utils';
 import { AudioManager } from '@/lib/AudioManager';
+import { clampSignalLossMinutes } from '@/lib/sensorStatus';
 import {
   AlertSeverity,
   evaluateAlertTrigger,
@@ -8,7 +9,6 @@ import {
   useAlertStore,
 } from '@/stores/alertStore';
 
-const STALE_READING_MS = 30 * 60 * 1000;
 const NORMAL_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const URGENT_LOW_COOLDOWN_MS = 2 * 60 * 1000;
 
@@ -17,8 +17,11 @@ export const useGlucoseAlerts = () => {
   const {
     bringToFrontEnabled,
     flashWindowEnabled,
+    shakeWindowEnabled,
     audioAlertEnabled,
     soundOnlyOnCritical,
+    signalLossAlertEnabled,
+    signalLossMinutes,
     useCustomSound,
   } = store;
 
@@ -31,6 +34,28 @@ export const useGlucoseAlerts = () => {
     lastAlertTimeMs: 0,
     lastSeverity: 'normal',
   });
+
+  const signalLossStateRef = useRef<{
+    active: boolean;
+    lastAlertTimeMs: number;
+  }>({
+    active: false,
+    lastAlertTimeMs: 0,
+  });
+
+  const playAlertAudio = useCallback(async () => {
+    const paths = await getAlertSoundFile();
+    const audioManager = AudioManager.getInstance();
+
+    if (useCustomSound && paths?.custom) {
+      const customOk = await audioManager.playAudio(paths.custom);
+      if (!customOk && paths?.default) {
+        await audioManager.playAudio(paths.default);
+      }
+    } else if (paths?.default) {
+      await audioManager.playAudio(paths.default);
+    }
+  }, [useCustomSound]);
 
   const dispatchAlert = useCallback(
     async (
@@ -59,10 +84,11 @@ export const useGlucoseAlerts = () => {
         }
 
         const nowMs = Date.now();
+        const staleLimitMs = clampSignalLossMinutes(signalLossMinutes) * 60_000;
         if (
           readingTimestampMs != null &&
           Number.isFinite(readingTimestampMs) &&
-          nowMs - readingTimestampMs > STALE_READING_MS
+          nowMs - readingTimestampMs >= staleLimitMs
         ) {
           return;
         }
@@ -99,20 +125,11 @@ export const useGlucoseAlerts = () => {
         triggerWarningAlert({
           bringToFrontEnabled,
           flashWindowEnabled,
+          shakeWindowEnabled,
         });
 
         if (shouldPlaySound) {
-          const paths = await getAlertSoundFile();
-          const audioManager = AudioManager.getInstance();
-
-          if (useCustomSound && paths?.custom) {
-            const customOk = await audioManager.playAudio(paths.custom);
-            if (!customOk && paths?.default) {
-              await audioManager.playAudio(paths.default);
-            }
-          } else if (paths?.default) {
-            await audioManager.playAudio(paths.default);
-          }
+          await playAlertAudio();
         }
       } catch (err) {
         console.error('Error in dispatchAlert:', err);
@@ -121,9 +138,11 @@ export const useGlucoseAlerts = () => {
     [
       bringToFrontEnabled,
       flashWindowEnabled,
+      shakeWindowEnabled,
       audioAlertEnabled,
       soundOnlyOnCritical,
-      useCustomSound,
+      signalLossMinutes,
+      playAlertAudio,
       store.useCustomThresholds,
       store.urgentLowThreshold,
       store.lowThreshold,
@@ -135,5 +154,61 @@ export const useGlucoseAlerts = () => {
     ],
   );
 
-  return { dispatchAlert };
+  const dispatchSignalLossAlert = useCallback(
+    async (isSignalLost: boolean) => {
+      try {
+        if (!isSignalLost) {
+          signalLossStateRef.current = {
+            active: false,
+            lastAlertTimeMs: 0,
+          };
+          return;
+        }
+
+        if (!signalLossAlertEnabled) return;
+
+        const nowMs = Date.now();
+        const prev = signalLossStateRef.current;
+        const repeatCooldownMs =
+          Math.max(5, Math.min(15, clampSignalLossMinutes(signalLossMinutes))) *
+          60_000;
+
+        if (
+          prev.active &&
+          prev.lastAlertTimeMs > 0 &&
+          nowMs - prev.lastAlertTimeMs < repeatCooldownMs
+        ) {
+          return;
+        }
+
+        signalLossStateRef.current = {
+          active: true,
+          lastAlertTimeMs: nowMs,
+        };
+
+        triggerWarningAlert({
+          bringToFrontEnabled,
+          flashWindowEnabled,
+          shakeWindowEnabled,
+        });
+
+        if (audioAlertEnabled) {
+          await playAlertAudio();
+        }
+      } catch (err) {
+        console.error('Error in dispatchSignalLossAlert:', err);
+      }
+    },
+    [
+      signalLossAlertEnabled,
+      signalLossMinutes,
+      bringToFrontEnabled,
+      flashWindowEnabled,
+      shakeWindowEnabled,
+      audioAlertEnabled,
+      playAlertAudio,
+    ],
+  );
+
+  return { dispatchAlert, dispatchSignalLossAlert };
 };

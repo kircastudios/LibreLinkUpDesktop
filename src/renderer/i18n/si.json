@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "දේශීයව පමණි (යෙදුම විවෘත විට)",
   "OnbCriticalSoundNote": "පෙරනිමියෙන් ශබ්ද අනතුරු ඇඟවීම් ක්‍රියාත්මක වන්නේ අවදානම් සීමාවලදී පමණි (<{{uLow}} හෝ >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "සුරැක ආපසු යන්න",
-  "OnbStartAppBtn": "නිරීක්ෂණය ආරම්භ කරන්න"
+  "OnbStartAppBtn": "නිරීක්ෂණය ආරම්භ කරන්න",
+  "PinAlwaysOnTopTooltip": "සැමවිටම ඉහළින් අමුණන්න",
+  "UnpinAlwaysOnTopTooltip": "ඉහළින් ඇමිණීම ඉවත් කරන්න",
+  "SensorWarmupShort": "සූදානම් වෙමින්: මිනි. {{minutes}}",
+  "SignalLostShort": "සංඥා නැත",
+  "SignalLostAgeHint": "අවසන් මිනුම මිනි. {{minutes}} කට පෙර",
+  "NoSensorShort": "සංවේදකය නැත",
+  "SignalLossAlertTitle": "සංඥා අහිමි වීමේ අනතුරු ඇඟවීම",
+  "SignalLossAlertDesc": "මිනිත්තු {{minutes}} ක් නව දත්ත නොලැබුණහොත් අගය ඉවත් කර අනතුරු අඟවයි.",
+  "SignalLossTimeoutLabel": "සංඥා අහිමි වීමේ කාලය (5–60 මිනි.)",
+  "MinutesUnit": "මිනි.",
+  "ShakeWindowLabel": "අනතුරු ඇඟවීමේදී කවුළුව සොලවන්න",
+  "BringToFrontNoFocusDesc": "ක්‍රීඩා හෝ සක්‍රීය යෙදුම්වලින් අවධානය (focus) නොගෙන කවුළුව ඉහළට ගෙන එයි."
 }

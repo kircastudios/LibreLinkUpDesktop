@@ -1,42 +1,89 @@
-import i18next from 'i18next';
+import i18next, { type BackendModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import ar from './ar.json';
-import bs from './bs.json';
-import cs from './cs.json';
-import de from './de.json';
-import el from './el.json';
 import en from './en.json';
-import es from './es.json';
-import fr from './fr.json';
-import it from './it.json';
-import no from './no.json';
-import ru from './ru.json';
-import si from './si.json';
-import sv from './sv.json';
-import ta from './ta.json';
-import tr from './tr.json';
 
-i18next.use(initReactI18next).init({
-  fallbackLng: 'en',
-  debug: process.env.NODE_ENV === 'development',
-  resources: {
-    ar: { translation: ar },
-    bs: { translation: bs },
-    cs: { translation: cs },
-    de: { translation: de },
-    el: { translation: el },
-    en: { translation: en },
-    es: { translation: es },
-    fr: { translation: fr },
-    it: { translation: it },
-    no: { translation: no },
-    ru: { translation: ru },
-    si: { translation: si },
-    sv: { translation: sv },
-    ta: { translation: ta },
-    tr: { translation: tr },
+type LocaleModule = { default?: Record<string, string> } & Record<string, any>;
+
+// Dynamically load only the active user language so 14 unused locale dictionaries
+// are never parsed or retained in the floating overlay's V8 heap.
+const LOCALE_LOADERS: Record<string, () => Promise<LocaleModule>> = {
+  ar: () => import(/* webpackChunkName: "locale-ar" */ './ar.json'),
+  bs: () => import(/* webpackChunkName: "locale-bs" */ './bs.json'),
+  cs: () => import(/* webpackChunkName: "locale-cs" */ './cs.json'),
+  de: () => import(/* webpackChunkName: "locale-de" */ './de.json'),
+  el: () => import(/* webpackChunkName: "locale-el" */ './el.json'),
+  es: () => import(/* webpackChunkName: "locale-es" */ './es.json'),
+  fr: () => import(/* webpackChunkName: "locale-fr" */ './fr.json'),
+  it: () => import(/* webpackChunkName: "locale-it" */ './it.json'),
+  no: () => import(/* webpackChunkName: "locale-no" */ './no.json'),
+  ru: () => import(/* webpackChunkName: "locale-ru" */ './ru.json'),
+  si: () => import(/* webpackChunkName: "locale-si" */ './si.json'),
+  sv: () => import(/* webpackChunkName: "locale-sv" */ './sv.json'),
+  ta: () => import(/* webpackChunkName: "locale-ta" */ './ta.json'),
+  tr: () => import(/* webpackChunkName: "locale-tr" */ './tr.json'),
+};
+
+function readInitialLanguage(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('auth-storage');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const lng = parsed?.state?.language;
+        if (typeof lng === 'string' && lng.trim().length > 0) {
+          return lng.toLowerCase().split(/[-_]/)[0];
+        }
+      }
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return 'en';
+}
+
+const dynamicLocaleBackend: BackendModule = {
+  type: 'backend',
+  init() {},
+  read(language, _namespace, callback) {
+    const base = (language || 'en').toLowerCase().split(/[-_]/)[0];
+    if (base === 'en') {
+      callback(null, en);
+      return;
+    }
+    const loader = LOCALE_LOADERS[base];
+    if (!loader) {
+      callback(null, {});
+      return;
+    }
+    loader()
+      .then((mod) => {
+        const data = mod?.default ?? mod;
+        callback(null, data);
+      })
+      .catch((err) => {
+        callback(err, false);
+      });
   },
-});
+};
+
+const initialLanguage = readInitialLanguage();
+
+i18next
+  .use(dynamicLocaleBackend)
+  .use(initReactI18next)
+  .init({
+    lng: initialLanguage,
+    fallbackLng: 'en',
+    load: 'languageOnly',
+    partialBundledLanguages: true,
+    debug: process.env.NODE_ENV === 'development',
+    react: {
+      useSuspense: false,
+    },
+    resources: {
+      en: { translation: en },
+    },
+  });
 
 const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
 
@@ -47,5 +94,5 @@ function applyDocumentDirection(lng?: string) {
   document.documentElement.dir = RTL_LANGS.has(base) ? 'rtl' : 'ltr';
 }
 
-applyDocumentDirection(i18next.language);
+applyDocumentDirection(initialLanguage);
 i18next.on('languageChanged', applyDocumentDirection);

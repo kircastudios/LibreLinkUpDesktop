@@ -2,16 +2,16 @@
 
 <img src="./assets/logo.png" alt="LibreLinkUpDesktop" width="84" />
 
-# LibreLinkUpDesktop
+# LibreLinkUp Desktop
 
-**Real-time desktop CGM monitor with worldwide LibreView routing, clinical doctor PDF reports, guided setup, and optional 24/7 Cloudflare cloud recording.**
+**Real-time lightweight floating CGM monitor for Windows/macOS/Linux with worldwide LibreView routing, gaming-safe focus-free alerts, clinical doctor PDF reports, guided setup, and optional 24/7 Cloudflare cloud recording.**
 
 [![Latest Release](https://img.shields.io/github/v/release/kircastudios/LibreLinkUpDesktop?style=flat-square&color=2563eb)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-16a34a?style=flat-square)](./LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-34-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-24%2F7%20Free%20Tier-F38020?style=flat-square&logo=cloudflare&logoColor=white)](./cloud-tracker/README.md)
 
-[Download Windows Setup (`v0.2.0`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
+[Download Windows Setup (`v0.3.0`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
 
 </div>
 
@@ -29,9 +29,11 @@ Enhanced fork of [`Crazy-Marvin/LibreLinkUpDesktop`](https://github.com/Crazy-Ma
 | **Data Gap Transparency** | None | Explicit warnings in UI & generated PDF footer whenever 24/7 cloud recording is off |
 | **Doctor PDF Reports** | Not available | Clinical **A4 vector PDF** & live web report: Voronoi TIR, GMI (`%` & `mmol/mol`), `%CV`/`SD`, 24h AGP, daily curves & 7-slot scale table |
 | **Report Language Sync** | N/A | Automatically matches your chosen app language across **10 report languages** (`en`, `tr`, `de`, `es`, `fr`, `it`, `pt`, `ru`, `ja`, `ar` RTL) |
-| **Alert Thresholds & Sound** | Fixed sensor range (`70–180`), plays sound on every excursion | **4 custom thresholds** (Urgent Low, Low, High, Urgent High) + **critical-only sound** toggle (`Settings → Alert`) |
-| **Floating / Overlay Mode** | Exit-to-window button only | Dedicated **Report shortcut** directly alongside window mode toggle in floating/transparent overlay |
-| **System Tray & Arrows** | Tray value only | Color-coded tray + fixed Abbott trend arrows (`1=↓` … `5=↑`) |
+| **Alert Thresholds, Shake & Sound** | Fixed sensor range (`70–180`), plays sound on every excursion, steals focus from active apps/games | **4 custom thresholds** + **critical-only sound** + **DPI-safe window shake** + **zero focus stealing** (`showInactive` — never interrupts fullscreen games) |
+| **Signal Loss & Sensor Warmup** | Stays frozen on stale readings; no warmup or signal-loss handling | Configurable **5–60 min Signal Loss alert** (default `15 min`), clean **blank screen** on signal loss/no sensor, and **1-hour sensor warmup countdown** *(experimental — awaiting live sensor field test)* |
+| **Floating Overlay & Controls** | Legacy windowed mode + exit-to-window button only | Streamlined **Floating Overlay** (default) & **Transparent Overlay** with **3 direct controls** — live **Pin (Always on Top)**, **Doctor Report**, and **Settings** — dead-center alignment & full-area dragging |
+| **Performance, RAM & Task Manager** | ~105 MB across 5 processes, frequent disk writes, long description string in Task Manager | Clean **`LibreLinkUp Desktop`** process name, **~41% lower RAM (~61 MB)** via lazy code-splitting & dynamic i18n, and minimal disk I/O (30-min batched history flush, disabled HTTP/shader caches & API cookie churn) |
+| **System Tray & Arrows** | Tray value only | Color-coded lightweight native tray (no hidden renderer window) + fixed Abbott trend arrows (`1=↓` … `5=↑`) |
 | **Windows Startup** | Manual launch | Native **Launch on Windows startup** toggle (`Settings → General` & Onboarding) |
 | **Localization** | Community locales | **15 complete desktop languages** (added Turkish `tr`, enabled Arabic `ar` RTL, completed all partial locales) |
 
@@ -40,7 +42,7 @@ Enhanced fork of [`Crazy-Marvin/LibreLinkUpDesktop`](https://github.com/Crazy-Ma
 ## Quick Start
 
 ### 1. Install on Windows
-1. Download **`LibreLinkUpDesktop-0.2.0-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
+1. Download **`LibreLinkUpDesktop-0.3.0-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
 2. Run the installer (if Windows SmartScreen prompts for an open-source unsigned build, click **More info → Run anyway**).
 3. Follow the welcome wizard to select your language, sign in with your **LibreLinkUp follower** account, and optionally enable **24/7 Cloudflare Cloud**.
 
@@ -105,3 +107,10 @@ Unofficial community tool for informational CGM tracking and statistical visuali
 - **Original Project:** Created by [Crazy Marvin & Contributors](https://github.com/Crazy-Marvin/LibreLinkUpDesktop) (especially Yuran Fernando)
 - **Fork Maintainer:** [kircastudios](https://github.com/kircastudios/LibreLinkUpDesktop)
 - **License:** [Apache License 2.0](./LICENSE)
+
+---
+
+### Keywords & Related Topics
+<sub>
+FreeStyle Libre desktop app · LibreLinkUp Desktop Windows · LibreLinkUp PC monitor · FreeStyle Libre 2 desktop overlay · FreeStyle Libre 3 Windows widget · CGM desktop monitor · blood sugar floating overlay · always on top glucose widget · gaming safe CGM overlay · no focus steal glucose alerts · LibreView API worldwide fix · LibreLinkUp Turkey EU cluster fix · clinical AGP PDF report · Time in Range TIR GMI doctor report · Cloudflare Workers 24/7 CGM tracker · FreeStyle Libre signal loss alert · FreeStyle Libre sensor warmup countdown · low RAM Electron CGM app · Type 1 diabetes PC tracker · kan şekeri masaüstü uygulaması · FreeStyle Libre bilgisayar takip · LibreLinkUp Türkçe · oyun oynarken şeker takibi · doktor için PDF şeker raporu · 7/24 bulut glikoz kaydı
+</sub>

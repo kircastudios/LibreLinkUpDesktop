@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "உள்ளூர் மட்டும் (செயலி திறந்திருக்கும் போது)",
   "OnbCriticalSoundNote": "இயல்பாக மிகக் குறைவு/அதிக நிலைகளில் (<{{uLow}} அல்லது >{{uHigh}} mg/dL) மட்டும் ஒலி எச்சரிக்கை ஒலிக்கும்.",
   "OnbBackToAppBtn": "சேமித்து திரும்பு",
-  "OnbStartAppBtn": "கண்காணிப்பைத் தொடங்கு"
+  "OnbStartAppBtn": "கண்காணிப்பைத் தொடங்கு",
+  "PinAlwaysOnTopTooltip": "எப்போதும் மேலே பொருத்து",
+  "UnpinAlwaysOnTopTooltip": "மேலே பொருத்துவதை நீக்கு",
+  "SensorWarmupShort": "தயாராகிறது: {{minutes}} நிமி.",
+  "SignalLostShort": "சிக்னல் இல்லை",
+  "SignalLostAgeHint": "கடைசி அளவு {{minutes}} நிமி. முன்பு",
+  "NoSensorShort": "சென்சார் இல்லை",
+  "SignalLossAlertTitle": "சிக்னல் இழப்பு எச்சரிக்கை",
+  "SignalLossAlertDesc": "{{minutes}} நிமிடங்கள் புதிய தரவு வரவில்லை என்றால் மதிப்பை மறைத்து எச்சரிக்கும்.",
+  "SignalLossTimeoutLabel": "சிக்னல் இழப்பு நேரம் (5–60 நிமி.)",
+  "MinutesUnit": "நிமி.",
+  "ShakeWindowLabel": "எச்சரிக்கையின்போது சாளரத்தை அசை",
+  "BringToFrontNoFocusDesc": "விளையாட்டுகள் அல்லது செயலில் உள்ள செயலிகளிலிருந்து focus பறிக்காமல் சாளரத்தை மேலே காட்டும்."
 }

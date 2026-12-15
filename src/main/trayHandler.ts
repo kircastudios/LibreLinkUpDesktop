@@ -1,5 +1,10 @@
-import { ipcMain, BrowserWindow } from "electron";
-import { createTray, updateTrayNumber, destroyTray } from './../renderer/lib/trayManager';
+import { ipcMain, BrowserWindow } from 'electron';
+import {
+  createTray,
+  updateTrayNumber,
+  updateTrayStatus,
+  destroyTray,
+} from './../renderer/lib/trayManager';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -48,6 +53,15 @@ export const registerTrayHandler = () => {
     },
   );
 
+  ipcMain.on('update-tray-status', (_event, statusLabel: unknown) => {
+    if (typeof statusLabel !== 'string') return;
+    try {
+      updateTrayStatus(statusLabel.slice(0, 80));
+    } catch (error) {
+      console.error('Error updating tray status:', error);
+    }
+  });
+
   ipcMain.on('create-tray', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       createTray(mainWindow);
@@ -61,6 +75,7 @@ export const registerTrayHandler = () => {
 
 export const destroyTrayHandler = () => {
   ipcMain.removeAllListeners('update-tray-number');
+  ipcMain.removeAllListeners('update-tray-status');
   ipcMain.removeAllListeners('create-tray');
   ipcMain.removeAllListeners('destroy-tray');
 };

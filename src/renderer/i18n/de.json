@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Nur lokal (App geöffnet)",
   "OnbCriticalSoundNote": "Warntöne sind standardmäßig nur für kritische Werte (<{{uLow}} oder >{{uHigh}} mg/dL) aktiv.",
   "OnbBackToAppBtn": "Speichern & zurück",
-  "OnbStartAppBtn": "Überwachung starten"
+  "OnbStartAppBtn": "Überwachung starten",
+  "PinAlwaysOnTopTooltip": "Immer im Vordergrund anheften",
+  "UnpinAlwaysOnTopTooltip": "Immer im Vordergrund lösen",
+  "SensorWarmupShort": "Aufwärmen: {{minutes}} Min.",
+  "SignalLostShort": "Kein Signal",
+  "SignalLostAgeHint": "Letzter Wert vor {{minutes}} Min.",
+  "NoSensorShort": "Kein Sensor",
+  "SignalLossAlertTitle": "Signalverlust-Warnung",
+  "SignalLossAlertDesc": "Warnen und Wert ausblenden, wenn {{minutes}} Minuten lang keine Sensordaten eingehen.",
+  "SignalLossTimeoutLabel": "Signalverlust-Zeit (5–60 Min.)",
+  "MinutesUnit": "Min.",
+  "ShakeWindowLabel": "Fenster bei Warnung schütteln",
+  "BringToFrontNoFocusDesc": "Zeigt das Fenster im Vordergrund, ohne Spielen oder aktiven Apps den Fokus zu entziehen."
 }

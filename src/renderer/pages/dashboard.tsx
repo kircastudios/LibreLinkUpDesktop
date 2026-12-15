@@ -1,22 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BaseLayout } from '@/layouts/base-layout';
 import { useAuthStore } from '@/stores/auth';
 import { getEffectiveThresholds, useAlertStore } from '@/stores/alertStore';
 import { useReportStore } from '@/stores/reportStore';
 import { getCGMGraphData } from '@/lib/linkup';
-import { extractMgDl, extractReadingsFromGraphResponse, parseLibreTimestamp } from '@/lib/history';
+import {
+  extractReadingsFromGraphResponse,
+  parseLibreTimestamp,
+} from '@/lib/history';
+import {
+  clampSignalLossMinutes,
+  resolveSensorDisplayState,
+} from '@/lib/sensorStatus';
 import { TrendArrow } from '@/components/ui/trend-arrow';
-import { FileTextIcon, GearIcon } from '@radix-ui/react-icons';
+import {
+  ClockIcon,
+  DrawingPinFilledIcon,
+  DrawingPinIcon,
+  ExclamationTriangleIcon,
+  FileTextIcon,
+  GearIcon,
+} from '@radix-ui/react-icons';
 import { LoadingScreen } from '@/components/ui/loading';
 import { toast } from 'sonner';
 import {
   openNewWindow,
   getUserValue,
   getUserUnit,
-  getLocalStorageWindowMode,
-  setWindowMode,
+  getWindowMode,
+  getAlwaysOnTop,
+  setAlwaysOnTop,
+  setWindowPresentation,
   updateTrayNumber,
+  updateTrayStatus,
   getTrayVisibility,
   setTrayVisibility,
   saveGlucoseReadings,
@@ -24,34 +41,57 @@ import {
 import { useGlucoseAlerts } from '@/hooks/useGlucoseAlerts';
 import { useClearSession } from '@/hooks/session';
 
+interface DashboardSnapshot {
+  connection: any | null;
+  activeSensors: any[];
+}
+
 export default function DashboardPage() {
   const { t } = useTranslation();
   const { clearSession } = useClearSession();
   const alertStore = useAlertStore();
-  const [graphData, setGraphData] = useState<any>({});
+  const [snapshot, setSnapshot] = useState<DashboardSnapshot>({
+    connection: null,
+    activeSensors: [],
+  });
   const [isReady, setIsReady] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [currentWindowMode, setCurrentWindowMode] = useState<
+    'overlay' | 'overlayTransparent'
+  >('overlay');
+  const [isPinned, setIsPinned] = useState(true);
+
+  const lastSavedKeyRef = useRef<string>('');
+  const lastErrorShownRef = useRef<number>(0);
+  const noSensorSinceRef = useRef<number | null>(null);
+  const lastValidConnectionRef = useRef<any | null>(null);
+  const lastValidReadingMsRef = useRef<number | null>(null);
+
+  const signalLossMin = clampSignalLossMinutes(alertStore.signalLossMinutes);
+  const signalLossMs = signalLossMin * 60_000;
 
   const effective = getEffectiveThresholds(
     alertStore,
-    graphData?.targetLow,
-    graphData?.targetHigh,
+    snapshot.connection?.targetLow,
+    snapshot.connection?.targetHigh,
   );
 
-  const currentMgDl = extractMgDl(graphData?.glucoseMeasurement);
+  const displayState = useMemo(
+    () =>
+      resolveSensorDisplayState({
+        connection: snapshot.connection,
+        activeSensors: snapshot.activeSensors,
+        nowMs,
+        signalLossMinutes: signalLossMin,
+      }),
+    [snapshot.connection, snapshot.activeSensors, nowMs, signalLossMin],
+  );
 
-  const updateTrayManually = () => {
-    if (currentMgDl !== null) {
-      const glucoseValue = getUserValue(currentMgDl);
-      updateTrayNumber(
-        glucoseValue,
-        effective.low,
-        effective.high,
-        graphData.glucoseMeasurement?.TrendArrow,
-        effective.urgentHigh,
-        effective.urgentLow,
-      );
-    } else {
-      console.log('No glucose data available for tray update');
+  const showErrorThrottled = (msg: string) => {
+    const now = Date.now();
+    if (now - lastErrorShownRef.current > 5 * 60_000) {
+      lastErrorShownRef.current = now;
+      toast.error(msg);
     }
   };
 
@@ -62,17 +102,25 @@ export default function DashboardPage() {
         country: curCountry,
         accountId: curAccountId,
       } = useAuthStore.getState();
+
       const res = await getCGMGraphData({
         token: curToken ?? '',
         country: curCountry ?? '',
         accountId: curAccountId ?? '',
       });
 
+      const fetchedNow = Date.now();
+
       if (res === null) {
-        setTimeout(() => {
-          toast.error(t('UnableToFetchData'));
-        }, 100);
-        setGraphData({});
+        showErrorThrottled(t('UnableToFetchData'));
+        // Keep last valid connection so transient network blips don't flicker;
+        // once age >= signalLossMs, resolveSensorDisplayState automatically blanks the screen.
+        setSnapshot((prev) =>
+          prev.connection
+            ? prev
+            : { connection: lastValidConnectionRef.current, activeSensors: [] },
+        );
+        setNowMs(fetchedNow);
         setIsReady(true);
         return;
       }
@@ -83,19 +131,59 @@ export default function DashboardPage() {
           clearSession();
           return;
         }
-        setTimeout(() => {
-          if (res.error === 'NO_CONNECTIONS') {
-            toast.error(t('NoConnectionsFound'));
-          } else {
-            toast.error(t('UnableToFetchData'));
-          }
-        }, 100);
-        setGraphData({});
+        if (res.error === 'NO_CONNECTIONS') {
+          showErrorThrottled(t('NoConnectionsFound'));
+          lastValidConnectionRef.current = null;
+          lastValidReadingMsRef.current = null;
+          setSnapshot({ connection: null, activeSensors: [] });
+        } else {
+          showErrorThrottled(t('UnableToFetchData'));
+        }
+        setNowMs(fetchedNow);
         setIsReady(true);
         return;
       }
 
-      setGraphData(res.connection);
+      // Store only lightweight fields needed by the Dashboard to keep RAM minimal
+      const slimConnection = {
+        glucoseMeasurement: res.connection?.glucoseMeasurement ?? null,
+        targetLow: res.connection?.targetLow,
+        targetHigh: res.connection?.targetHigh,
+        sensor: res.connection?.sensor ?? null,
+      };
+      const slimSensors = Array.isArray(res.activeSensors)
+        ? res.activeSensors.map((entry: any) => ({
+            sensor: entry?.sensor
+              ? {
+                  a: entry.sensor.a,
+                  w: entry.sensor.w,
+                  sn: entry.sensor.sn,
+                  pt: entry.sensor.pt,
+                }
+              : undefined,
+          }))
+        : [];
+
+      const readingTs = slimConnection.glucoseMeasurement
+        ? parseLibreTimestamp(
+            slimConnection.glucoseMeasurement.FactoryTimestamp,
+            slimConnection.glucoseMeasurement.Timestamp,
+          )
+        : null;
+
+      if (readingTs) {
+        lastValidConnectionRef.current = slimConnection;
+        lastValidReadingMsRef.current = readingTs;
+        noSensorSinceRef.current = null;
+      } else if (noSensorSinceRef.current === null) {
+        noSensorSinceRef.current = lastValidReadingMsRef.current ?? fetchedNow;
+      }
+
+      setSnapshot({
+        connection: slimConnection,
+        activeSensors: slimSensors,
+      });
+      setNowMs(fetchedNow);
       setIsReady(true);
 
       if (res.patientName && !useReportStore.getState().patientName) {
@@ -107,244 +195,372 @@ export default function DashboardPage() {
         res.graphData,
       );
       if (readings.length > 0) {
-        saveGlucoseReadings(readings).catch((err) => {
-          console.error('Failed to save glucose history:', err);
-        });
+        const newest = readings[readings.length - 1];
+        const saveKey = `${newest.timestampMs}:${newest.valueMgDl}:${readings.length}`;
+        if (saveKey !== lastSavedKeyRef.current) {
+          lastSavedKeyRef.current = saveKey;
+          saveGlucoseReadings(readings).catch((err) => {
+            console.error('Failed to save glucose history:', err);
+          });
+        }
       }
     } catch (error) {
-      console.log('Unable to getCGMGraphData: ', error);
-      setTimeout(() => {
-        toast.error(t('FailedToLoadData'));
-      }, 100);
-      setGraphData({});
+      console.error('Unable to getCGMGraphData: ', error);
+      showErrorThrottled(t('FailedToLoadData'));
+      setNowMs(Date.now());
       setIsReady(true);
     }
   };
 
-  const getColor = (
-    value: number,
-    low: number,
-    high: number,
-    urgentHigh: number,
-  ): string => {
-    if (value < low) {
-      return 'bg-red-500';
-    }
-
-    if (value > urgentHigh) {
-      return 'bg-orange-500';
-    }
-
-    if (value > high && value <= urgentHigh) {
-      return 'bg-yellow-500';
-    }
-
-    return 'bg-green-500';
-  };
-
   useEffect(() => {
-    populateGraphData();
+    setWindowPresentation('dashboard');
 
-    const interval = setInterval(() => {
-      populateGraphData();
-    }, 1000 * 60);
+    getWindowMode()
+      .then((mode) => {
+        setCurrentWindowMode(mode);
+        document.body.style.background =
+          mode === 'overlayTransparent' ? 'transparent' : '';
+      })
+      .catch(() => {});
 
-    return () => clearInterval(interval);
+    getAlwaysOnTop()
+      .then((pinned) => setIsPinned(pinned))
+      .catch(() => {});
+
+    const visibility = getTrayVisibility();
+    setTrayVisibility(visibility);
   }, []);
 
   useEffect(() => {
-    updateTrayManually();
+    populateGraphData();
+    const interval = setInterval(() => {
+      populateGraphData();
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Lightweight 15s tick: updates time ONLY when warmup countdown or signal-loss boundary needs it
+  useEffect(() => {
+    const tick = setInterval(() => {
+      const now = Date.now();
+      const shouldTick =
+        displayState.kind === 'warmup' ||
+        displayState.kind === 'signalLoss' ||
+        displayState.kind === 'noSensor' ||
+        (displayState.kind === 'ok' &&
+          now - displayState.timestampMs >= signalLossMs - 30_000);
+
+      if (shouldTick) {
+        setNowMs(now);
+      }
+    }, 15_000);
+    return () => clearInterval(tick);
+  }, [displayState, signalLossMs]);
+
+  useEffect(() => {
+    if (!isReady) return;
+    if (displayState.kind === 'ok') {
+      const glucoseValue = getUserValue(displayState.valueMgDl);
+      updateTrayNumber(
+        glucoseValue,
+        effective.low,
+        effective.high,
+        displayState.trendArrow,
+        effective.urgentHigh,
+        effective.urgentLow,
+      );
+    } else if (displayState.kind === 'warmup') {
+      updateTrayStatus(
+        t('SensorWarmupShort', { minutes: displayState.remainingMinutes }),
+      );
+    } else if (displayState.kind === 'signalLoss') {
+      updateTrayStatus(t('SignalLostShort'));
+    } else {
+      updateTrayStatus(t('NoSensorShort'));
+    }
   }, [
-    graphData,
+    isReady,
+    displayState,
     effective.urgentLow,
     effective.low,
     effective.high,
     effective.urgentHigh,
+    t,
   ]);
 
+  const { dispatchAlert, dispatchSignalLossAlert } = useGlucoseAlerts();
+
   useEffect(() => {
-    const initializeTray = () => {
-      const visibility = getTrayVisibility();
+    if (!isReady) return;
 
-      if (visibility) {
-        setTrayVisibility(true);
-      } else {
-        setTrayVisibility(false);
-      }
+    if (displayState.kind === 'ok') {
+      noSensorSinceRef.current = null;
+      dispatchSignalLossAlert(false);
+      dispatchAlert(
+        displayState.valueMgDl,
+        snapshot.connection?.targetLow,
+        snapshot.connection?.targetHigh,
+        displayState.timestampMs,
+      );
+      return;
+    }
 
-      updateTrayManually();
-    };
+    if (displayState.kind === 'warmup') {
+      noSensorSinceRef.current = null;
+      dispatchSignalLossAlert(false);
+      return;
+    }
 
-    initializeTray();
-  }, []);
+    if (displayState.kind === 'signalLoss') {
+      dispatchSignalLossAlert(true);
+      return;
+    }
+
+    // noSensor: alert once no signal persists for >= signalLossMinutes
+    if (noSensorSinceRef.current === null) {
+      noSensorSinceRef.current = lastValidReadingMsRef.current ?? nowMs;
+    }
+    const noSignalDurationMs = nowMs - noSensorSinceRef.current;
+    dispatchSignalLossAlert(noSignalDurationMs >= signalLossMs);
+  }, [
+    isReady,
+    displayState,
+    nowMs,
+    signalLossMs,
+    snapshot.connection?.targetLow,
+    snapshot.connection?.targetHigh,
+    dispatchAlert,
+    dispatchSignalLossAlert,
+  ]);
 
   const openSettings = (path: string) => {
     openNewWindow(path, 1024, 768);
   };
 
-  const [currentWindowMode, setCurrentWindowMode] = useState<null | string>(
-    null,
-  );
-  useEffect(() => {
-    const fetchWindowMode = async () => {
-      const mode = await getLocalStorageWindowMode();
-      setCurrentWindowMode(mode);
-
-      if (mode === 'overlayTransparent') {
-        document.body.style.background = 'transparent';
-      } else {
-        document.body.style.background = '';
-      }
-    };
-    fetchWindowMode();
-  }, []);
-
-  const changeToWindowedMode = () => {
-    setWindowMode('windowed');
+  const handleTogglePin = async () => {
+    const next = !isPinned;
+    setIsPinned(next);
+    try {
+      const res = await setAlwaysOnTop(next);
+      setIsPinned(res.alwaysOnTop);
+    } catch {
+      setIsPinned(!next);
+    }
   };
 
-  const { dispatchAlert } = useGlucoseAlerts();
-
-  useEffect(() => {
-    if (currentMgDl !== null) {
-      const readingTs = parseLibreTimestamp(
-        graphData?.glucoseMeasurement?.FactoryTimestamp,
-        graphData?.glucoseMeasurement?.Timestamp,
-      );
-      dispatchAlert(
-        currentMgDl,
-        graphData?.targetLow,
-        graphData?.targetHigh,
-        readingTs,
-      );
-    }
-  }, [graphData]);
+  const getColor = (
+    value: number,
+    urgentLow: number,
+    low: number,
+    high: number,
+    urgentHigh: number,
+  ): string => {
+    if (value < urgentLow) return 'bg-red-600';
+    if (value < low) return 'bg-red-500';
+    if (value > urgentHigh) return 'bg-orange-500';
+    if (value > high) return 'bg-yellow-500';
+    return 'bg-green-500';
+  };
 
   if (!isReady) {
     return <LoadingScreen />;
   }
 
+  const isTransparent = currentWindowMode === 'overlayTransparent';
   const activeBgClass =
-    currentMgDl === null
-      ? 'bg-slate-600'
-      : getColor(
-          currentMgDl,
+    displayState.kind === 'ok'
+      ? getColor(
+          displayState.valueMgDl,
+          effective.urgentLow,
           effective.low,
           effective.high,
           effective.urgentHigh,
-        );
+        )
+      : displayState.kind === 'warmup'
+        ? 'bg-slate-700'
+        : 'bg-slate-800';
+
+  const iconDropShadow = isTransparent
+    ? { filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95))' }
+    : undefined;
+
+  const controls = (
+    <div
+      className={
+        isTransparent
+          ? 'flex items-center gap-0.5 shrink-0 no-draggable'
+          : 'absolute top-1 right-1.5 z-10 flex items-center gap-0.5 no-draggable'
+      }
+    >
+      <button
+        type="button"
+        title={
+          isPinned ? t('UnpinAlwaysOnTopTooltip') : t('PinAlwaysOnTopTooltip')
+        }
+        aria-label={
+          isPinned ? t('UnpinAlwaysOnTopTooltip') : t('PinAlwaysOnTopTooltip')
+        }
+        onClick={handleTogglePin}
+        className={`outline-none p-[3px] rounded-md transition-all no-draggable ${
+          isPinned
+            ? isTransparent
+              ? 'text-white hover:bg-white/20'
+              : 'text-white bg-white/20 hover:bg-white/30'
+            : 'text-white/60 hover:text-white hover:bg-white/20'
+        }`}
+      >
+        {isPinned ? (
+          <DrawingPinFilledIcon
+            className="h-3.5 w-3.5"
+            style={iconDropShadow}
+          />
+        ) : (
+          <DrawingPinIcon className="h-3.5 w-3.5" style={iconDropShadow} />
+        )}
+      </button>
+
+      <button
+        type="button"
+        title={t('DoctorReport')}
+        aria-label={t('DoctorReport')}
+        onClick={() => openSettings('/settings/report')}
+        className="outline-none text-white/85 hover:text-white hover:bg-white/20 p-[3px] rounded-md transition-all no-draggable"
+      >
+        <FileTextIcon className="h-3.5 w-3.5" style={iconDropShadow} />
+      </button>
+
+      <button
+        type="button"
+        title={t('DashboardSettingsTooltip')}
+        aria-label={t('DashboardSettingsTooltip')}
+        onClick={() => openSettings('/settings/general')}
+        className="outline-none text-white/85 hover:text-white hover:bg-white/20 p-[3px] rounded-md transition-all no-draggable"
+      >
+        <GearIcon className="h-3.5 w-3.5" style={iconDropShadow} />
+      </button>
+    </div>
+  );
+
+  const renderReadingContent = () => {
+    if (displayState.kind === 'ok') {
+      return (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <p
+            className={`${
+              isTransparent
+                ? 'overlay-shadow text-xl leading-none'
+                : 'overlay-reading-text text-2xl leading-none'
+            } text-white font-semibold whitespace-nowrap`}
+          >
+            {`${getUserValue(displayState.valueMgDl)} ${getUserUnit()}`}
+          </p>
+          <div
+            className={`flex justify-center items-center shrink-0 rounded-full ${
+              isTransparent
+                ? `h-7 w-7 ${activeBgClass}`
+                : 'overlay-trend-circle h-7 w-7 bg-white/25'
+            }`}
+          >
+            <TrendArrow
+              className={
+                isTransparent
+                  ? 'h-5 w-5 text-white'
+                  : 'overlay-trend-icon h-5 w-5 text-white'
+              }
+              trend={displayState.trendArrow}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (displayState.kind === 'warmup') {
+      return (
+        <div
+          className={`flex items-center gap-2 text-white/95 ${
+            isTransparent ? 'overlay-shadow' : ''
+          }`}
+        >
+          <ClockIcon className="h-4 w-4 shrink-0 text-sky-300" />
+          <span
+            className={
+              isTransparent
+                ? 'text-sm font-medium whitespace-nowrap'
+                : 'text-base font-medium whitespace-nowrap'
+            }
+          >
+            {t('SensorWarmupShort', { minutes: displayState.remainingMinutes })}
+          </span>
+        </div>
+      );
+    }
+
+    if (displayState.kind === 'signalLoss') {
+      return (
+        <div
+          className={`flex items-center gap-2 text-white/90 ${
+            isTransparent ? 'overlay-shadow' : ''
+          }`}
+        >
+          <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-300" />
+          <div className="flex flex-col leading-tight">
+            <span
+              className={
+                isTransparent
+                  ? 'text-sm font-medium whitespace-nowrap'
+                  : 'text-base font-medium whitespace-nowrap'
+              }
+            >
+              {t('SignalLostShort')}
+            </span>
+            {!isTransparent && (
+              <span className="text-[11px] text-white/65">
+                {t('SignalLostAgeHint', { minutes: displayState.ageMinutes })}
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`flex items-center gap-2 text-white/75 ${
+          isTransparent ? 'overlay-shadow' : ''
+        }`}
+      >
+        <span
+          className={
+            isTransparent
+              ? 'text-sm font-medium whitespace-nowrap'
+              : 'text-base font-medium whitespace-nowrap'
+          }
+        >
+          {t('NoSensorShort')}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <BaseLayout
       className={`${
-        currentWindowMode === 'overlayTransparent'
-          ? 'transparent'
-          : activeBgClass
-      } flex justify-center items-center draggable`}
+        isTransparent ? 'bg-transparent' : activeBgClass
+      } h-screen min-h-0 overflow-hidden select-none draggable`}
     >
-      {currentWindowMode === 'windowed' ? (
-        <div className="absolute 2xs:top-5 2xs:right-5 right-0 top-0 flex items-center gap-1 no-draggable">
-          <button
-            title={t('DashboardReportTooltip')}
-            onClick={() => openSettings('/settings/report')}
-            className="outline-none hover:bg-white/20 p-2 rounded-md transition-all no-draggable"
-          >
-            <FileTextIcon className="text-white 2xs:h-6 2xs:w-6 w-4 h-4" />
-          </button>
-          <button
-            title={t('DashboardSettingsTooltip')}
-            onClick={() => openSettings('/settings/general')}
-            className="outline-none hover:bg-white/20 p-2 rounded-md transition-all no-draggable"
-          >
-            <GearIcon className="text-white 2xs:h-6 2xs:w-6 w-4 h-4" />
-          </button>
+      {isTransparent ? (
+        <div className="flex items-center justify-between w-screen h-screen px-2.5 gap-2 draggable">
+          {renderReadingContent()}
+          {controls}
         </div>
       ) : (
-        <div className="absolute 2xs:top-2 2xs:right-2 md:top-5 md:right-5 right-0 top-0 flex items-center gap-0.5 no-draggable">
-          <button
-            title={t('DashboardReportTooltip')}
-            onClick={() => openSettings('/settings/report')}
-            className="outline-none hover:bg-white/20 p-1.5 2xs:p-2 rounded-md transition-all no-draggable"
-          >
-            <FileTextIcon
-              className="text-white 2xs:h-5 2xs:w-5 w-4 h-4"
-              style={
-                currentWindowMode === 'overlayTransparent'
-                  ? { filter: 'drop-shadow(1px 1px 2px rgba(0,0,0,0.9))' }
-                  : undefined
-              }
-            />
-          </button>
-          <button
-            title={t('SwitchToWindowedTooltip')}
-            onClick={() => changeToWindowedMode()}
-            className="outline-none hover:bg-white/20 p-1.5 2xs:p-2 rounded-md transition-all no-draggable"
-          >
-            <div className="">
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 15 15"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="text-white 2xs:h-6 2xs:w-6 w-4 h-4"
-              >
-                <defs>
-                  <filter
-                    id="pathShadow"
-                    x="-50%"
-                    y="-50%"
-                    width="200%"
-                    height="200%"
-                  >
-                    <feDropShadow
-                      dx="2"
-                      dy="1"
-                      stdDeviation="2"
-                      floodColor="rgba(0, 0, 0, 0.9)"
-                    />
-                  </filter>
-                </defs>
-
-                <path
-                  d="M2 2.5C2 2.22386 2.22386 2 2.5 2H5.5C5.77614 2 6 2.22386 6 2.5C6 2.77614 5.77614 3 5.5 3H3V5.5C3 5.77614 2.77614 6 2.5 6C2.22386 6 2 5.77614 2 5.5V2.5ZM9 2.5C9 2.22386 9.22386 2 9.5 2H12.5C12.7761 2 13 2.22386 13 2.5V5.5C13 5.77614 12.7761 6 12.5 6C12.2239 6 12 5.77614 12 5.5V3H9.5C9.22386 3 9 2.77614 9 2.5ZM2.5 9C2.77614 9 3 9.22386 3 9.5V12H5.5C5.77614 12 6 12.2239 6 12.5C6 12.7761 5.77614 13 5.5 13H2.5C2.22386 13 2 12.7761 2 12.5V9.5C2 9.22386 2.22386 9 2.5 9ZM12.5 9C12.7761 9 13 9.22386 13 9.5V12.5C13 12.7761 12.7761 13 12.5 13H9.5C9.22386 13 9 12.7761 9 12.5C9 12.2239 9.22386 12 9.5 12H12V9.5C12 9.22386 12.2239 9 12.5 9Z"
-                  fill="currentColor"
-                  fillRule="evenodd"
-                  clipRule="evenodd"
-                  filter="url(#pathShadow)"
-                />
-              </svg>
-            </div>
-          </button>
+        <div className="relative flex items-center justify-center w-screen h-screen px-3 draggable overlay-card-root">
+          {controls}
+          <div className="flex items-center justify-center min-w-0">
+            {renderReadingContent()}
+          </div>
         </div>
       )}
-      <div
-        className={`flex items-center gap-3 ${
-          currentWindowMode === 'overlayTransparent' ? 'pr-12' : ''
-        }`}
-      >
-        <p
-          className={`${
-            currentWindowMode === 'overlayTransparent' ? 'overlay-shadow' : ''
-          } text-white font-semibold xs:text-3xl text-xl`}
-        >
-          {currentMgDl !== null
-            ? `${getUserValue(currentMgDl)} ${getUserUnit()}`
-            : `-- ${getUserUnit()}`}
-        </p>
-        <div
-          className={`flex justify-center items-center xs:h-12 xs:w-12 h-6 w-6 rounded-full ${
-            currentWindowMode === 'overlayTransparent'
-              ? activeBgClass
-              : 'bg-white/25'
-          }`}
-        >
-          <TrendArrow
-            className="h-9 w-9 text-white"
-            trend={graphData?.glucoseMeasurement?.TrendArrow ?? 3}
-          />
-        </div>
-      </div>
     </BaseLayout>
   );
 }

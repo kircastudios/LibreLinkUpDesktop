@@ -28,3 +28,19 @@
     @apply bg-foreground/60;
   }
 }
+
+/* Scale up overlay reading only when window has generous width AND height so compact heights stay dead-center with zero overlap */
+@media (min-width: 310px) and (min-height: 112px) {
+  .overlay-reading-text {
+    font-size: 1.875rem;
+    line-height: 1;
+  }
+  .overlay-trend-circle {
+    height: 2.5rem;
+    width: 2.5rem;
+  }
+  .overlay-trend-icon {
+    height: 1.75rem;
+    width: 1.75rem;
+  }
+}

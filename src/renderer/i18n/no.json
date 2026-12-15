@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Kun lokalt (når appen er åpen)",
   "OnbCriticalSoundNote": "Varsellyd spilles som standard kun ved kritiske grenser (<{{uLow}} eller >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Lagre og tilbake",
-  "OnbStartAppBtn": "Start overvåking"
+  "OnbStartAppBtn": "Start overvåking",
+  "PinAlwaysOnTopTooltip": "Fest alltid øverst",
+  "UnpinAlwaysOnTopTooltip": "Løsne fra øverst",
+  "SensorWarmupShort": "Oppvarming: {{minutes}} min",
+  "SignalLostShort": "Ingen signal",
+  "SignalLostAgeHint": "Siste måling for {{minutes}} min siden",
+  "NoSensorShort": "Ingen sensor",
+  "SignalLossAlertTitle": "Varsel ved signaltap",
+  "SignalLossAlertDesc": "Varsle og tøm visningen hvis ingen nye data kommer på {{minutes}} minutter.",
+  "SignalLossTimeoutLabel": "Tid før signaltap (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Rist vinduet ved varsel",
+  "BringToFrontNoFocusDesc": "Viser vinduet øverst uten å ta fokus fra spill eller aktive programmer."
 }

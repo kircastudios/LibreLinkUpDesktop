@@ -29,10 +29,7 @@ import { ButtonPopover } from "@/components/ui/button-popover"
 import { QuestionMarkIcon } from "@radix-ui/react-icons"
 import logo from "../../../assets/logo.png"
 import { useEffect } from 'react';
-import {
-  getLocalStorageWindowMode,
-  setWindowMode,
-} from '@/lib/utils';
+import { setWindowPresentation } from '@/lib/utils';
 
 const formSchema = z.object({
   username: z.string().min(2).max(256),
@@ -125,17 +122,9 @@ export default function LoginPage() {
     setLanguage(l)
   }
 
-  // 👉 overlay mode
-  // if it is in overlay mode automatically switch to windowed mode in this page
+  // Expand frameless main window to comfortable auth size without changing mode
   useEffect(() => {
-    const fetchWindowMode = async () => {
-      const mode = await getLocalStorageWindowMode();
-
-      if (mode && mode !== 'windowed') {
-        setWindowMode('windowed');
-      }
-    };
-    fetchWindowMode();
+    setWindowPresentation('auth');
   }, []);
 
   return (

@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Только локально (при открытом окне)",
   "OnbCriticalSoundNote": "Звуковые сигналы по умолчанию звучат только на критических порогах (<{{uLow}} или >{{uHigh}} мг/дл).",
   "OnbBackToAppBtn": "Сохранить и вернуться",
-  "OnbStartAppBtn": "Начать мониторинг"
+  "OnbStartAppBtn": "Начать мониторинг",
+  "PinAlwaysOnTopTooltip": "Закрепить поверх всех окон",
+  "UnpinAlwaysOnTopTooltip": "Открепить поверх окон",
+  "SensorWarmupShort": "Прогрев: {{minutes}} мин",
+  "SignalLostShort": "Нет сигнала",
+  "SignalLostAgeHint": "Последнее измерение {{minutes}} мин назад",
+  "NoSensorShort": "Нет сенсора",
+  "SignalLossAlertTitle": "Оповещение о потере сигнала",
+  "SignalLossAlertDesc": "Оповещать и очищать экран, если данные не поступают {{minutes}} мин.",
+  "SignalLossTimeoutLabel": "Таймаут потери сигнала (5–60 мин)",
+  "MinutesUnit": "мин",
+  "ShakeWindowLabel": "Встряхивать окно при тревоге",
+  "BringToFrontNoFocusDesc": "Поднимает окно поверх остальных, не перехватывая фокус у игр и программ."
 }

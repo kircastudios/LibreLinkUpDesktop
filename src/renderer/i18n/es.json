@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Solo local (con app abierta)",
   "OnbCriticalSoundNote": "Por defecto, el sonido de alerta solo suena en niveles críticos (<{{uLow}} o >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Guardar y volver",
-  "OnbStartAppBtn": "Comenzar seguimiento"
+  "OnbStartAppBtn": "Comenzar seguimiento",
+  "PinAlwaysOnTopTooltip": "Fijar siempre visible",
+  "UnpinAlwaysOnTopTooltip": "Desfijar siempre visible",
+  "SensorWarmupShort": "Calentando: {{minutes}} min",
+  "SignalLostShort": "Sin señal",
+  "SignalLostAgeHint": "Última lectura hace {{minutes}} min",
+  "NoSensorShort": "Sin sensor",
+  "SignalLossAlertTitle": "Alerta de pérdida de señal",
+  "SignalLossAlertDesc": "Avisar y limpiar la pantalla si no llegan lecturas durante {{minutes}} minutos.",
+  "SignalLossTimeoutLabel": "Tiempo sin señal (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Agitar ventana al alertar",
+  "BringToFrontNoFocusDesc": "Muestra la ventana arriba sin quitar el foco a juegos ni aplicaciones activas."
 }

@@ -1,11 +1,10 @@
-import { RouterProvider } from "react-router-dom"
-import { AnimatePresence } from "framer-motion"
-import router from "@/routes"
-import "@/globals.css"
-import "@/custom.css"
-import "@/i18n/config"
-import { useEffect } from "react"
-import { getWindowMode, setLocalStorageWindowMode } from "@/lib/utils";
+import { RouterProvider } from 'react-router-dom';
+import router from '@/routes';
+import '@/globals.css';
+import '@/custom.css';
+import '@/i18n/config';
+import { useEffect } from 'react';
+import { getWindowMode, setLocalStorageWindowMode } from '@/lib/utils';
 
 export default function App() {
   useEffect(() => {
@@ -13,7 +12,10 @@ export default function App() {
       window.location.reload();
     };
 
-    const unsubscribe = window.electron.ipcRenderer.on('logout-event', handleLogout);
+    const unsubscribe = window.electron.ipcRenderer.on(
+      'logout-event',
+      handleLogout,
+    );
 
     return () => {
       unsubscribe();
@@ -29,9 +31,5 @@ export default function App() {
     fetchAndStoreWindowMode();
   }, []);
 
-  return (
-    <AnimatePresence>
-      <RouterProvider router={router} />
-    </AnimatePresence>
-  )
+  return <RouterProvider router={router} />;
 }

@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Samo lokalno (dok je aplikacija otvorena)",
   "OnbCriticalSoundNote": "Zvuk upozorenja podrazumijevano radi samo za kritične granice (<{{uLow}} ili >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Sačuvaj i vrati se",
-  "OnbStartAppBtn": "Pokreni praćenje"
+  "OnbStartAppBtn": "Pokreni praćenje",
+  "PinAlwaysOnTopTooltip": "Zakači uvijek na vrhu",
+  "UnpinAlwaysOnTopTooltip": "Otkači s vrha",
+  "SensorWarmupShort": "Zagrijavanje: {{minutes}} min",
+  "SignalLostShort": "Nema signala",
+  "SignalLostAgeHint": "Zadnje očitanje prije {{minutes}} min",
+  "NoSensorShort": "Nema senzora",
+  "SignalLossAlertTitle": "Upozorenje za gubitak signala",
+  "SignalLossAlertDesc": "Upozori i sakrij vrijednost ako nema podataka {{minutes}} minuta.",
+  "SignalLossTimeoutLabel": "Vrijeme bez signala (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Zatresi prozor pri upozorenju",
+  "BringToFrontNoFocusDesc": "Prikazuje prozor na vrhu bez oduzimanja fokusa igrama ili aktivnim aplikacijama."
 }

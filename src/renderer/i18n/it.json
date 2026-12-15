@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Solo locale (app aperta)",
   "OnbCriticalSoundNote": "I suoni di avviso sono attivi di default solo per valori critici (<{{uLow}} o >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Salva e torna",
-  "OnbStartAppBtn": "Avvia monitoraggio"
+  "OnbStartAppBtn": "Avvia monitoraggio",
+  "PinAlwaysOnTopTooltip": "Blocca sempre in primo piano",
+  "UnpinAlwaysOnTopTooltip": "Sblocca primo piano",
+  "SensorWarmupShort": "Avvio: {{minutes}} min",
+  "SignalLostShort": "Segnale assente",
+  "SignalLostAgeHint": "Ultima lettura {{minutes}} min fa",
+  "NoSensorShort": "Nessun sensore",
+  "SignalLossAlertTitle": "Avviso perdita di segnale",
+  "SignalLossAlertDesc": "Avvisa e svuota il valore se non arrivano dati per {{minutes}} minuti.",
+  "SignalLossTimeoutLabel": "Tempo assenza segnale (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Scuoti finestra durante l’avviso",
+  "BringToFrontNoFocusDesc": "Porta la finestra in primo piano senza togliere il focus a giochi o app attive."
 }

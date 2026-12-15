@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Endast lokalt (när appen är öppen)",
   "OnbCriticalSoundNote": "Varningsljud spelas som standard endast vid kritiska gränser (<{{uLow}} eller >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Spara och återgå",
-  "OnbStartAppBtn": "Starta övervakning"
+  "OnbStartAppBtn": "Starta övervakning",
+  "PinAlwaysOnTopTooltip": "Fäst alltid överst",
+  "UnpinAlwaysOnTopTooltip": "Lossa från överst",
+  "SensorWarmupShort": "Uppvärmning: {{minutes}} min",
+  "SignalLostShort": "Ingen signal",
+  "SignalLostAgeHint": "Senaste värde för {{minutes}} min sedan",
+  "NoSensorShort": "Ingen sensor",
+  "SignalLossAlertTitle": "Varning vid signalförlust",
+  "SignalLossAlertDesc": "Varna och rensa skärmen om ingen ny sensordata kommit på {{minutes}} minuter.",
+  "SignalLossTimeoutLabel": "Tid för signalförlust (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Skaka fönster vid varning",
+  "BringToFrontNoFocusDesc": "Visar fönstret överst utan att stjäla fokus från spel eller aktiva program."
 }

@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Local uniquement (app ouverte)",
   "OnbCriticalSoundNote": "Par défaut, les sons d’alerte ne retentissent que pour les seuils critiques (<{{uLow}} ou >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Enregistrer et revenir",
-  "OnbStartAppBtn": "Démarrer le suivi"
+  "OnbStartAppBtn": "Démarrer le suivi",
+  "PinAlwaysOnTopTooltip": "Épingler toujours au premier plan",
+  "UnpinAlwaysOnTopTooltip": "Désépingler du premier plan",
+  "SensorWarmupShort": "Démarrage : {{minutes}} min",
+  "SignalLostShort": "Signal perdu",
+  "SignalLostAgeHint": "Dernière mesure il y a {{minutes}} min",
+  "NoSensorShort": "Aucun capteur",
+  "SignalLossAlertTitle": "Alerte de perte de signal",
+  "SignalLossAlertDesc": "Alerter et vider l’affichage si aucune donnée n’arrive pendant {{minutes}} minutes.",
+  "SignalLossTimeoutLabel": "Délai de perte de signal (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Secouer la fenêtre lors d’une alerte",
+  "BringToFrontNoFocusDesc": "Affiche la fenêtre au-dessus sans voler le focus des jeux ou applications actives."
 }

@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Local Only (App Open)",
   "OnbCriticalSoundNote": "Alert sounds default to critical thresholds only (<{{uLow}} or >{{uHigh}} mg/dL). You can change this anytime in Settings → Alert.",
   "OnbBackToAppBtn": "Save & Return",
-  "OnbStartAppBtn": "Start Monitoring"
+  "OnbStartAppBtn": "Start Monitoring",
+  "PinAlwaysOnTopTooltip": "Pin Always on Top",
+  "UnpinAlwaysOnTopTooltip": "Unpin Always on Top",
+  "SensorWarmupShort": "Warmup: {{minutes}} min",
+  "SignalLostShort": "No Signal",
+  "SignalLostAgeHint": "Last reading {{minutes}}m ago",
+  "NoSensorShort": "No Sensor",
+  "SignalLossAlertTitle": "Signal Loss Alert",
+  "SignalLossAlertDesc": "Alert and clear reading if no new sensor data arrives for {{minutes}} minutes.",
+  "SignalLossTimeoutLabel": "Signal Loss Timeout (5–60 min)",
+  "MinutesUnit": "min",
+  "ShakeWindowLabel": "Shake Window on Alert",
+  "BringToFrontNoFocusDesc": "Brings the floating window to the top without stealing focus from games or active apps."
 }

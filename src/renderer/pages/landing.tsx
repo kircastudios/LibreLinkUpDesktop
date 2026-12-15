@@ -37,18 +37,20 @@ export default function LandingPage() {
         navigate(redirectTo, { replace: true })
         return
       }
+      const { token, onboardingCompleted } = useAuthStore.getState()
+      if (token) {
+        navigate('/dashboard', { replace: true })
+        return
+      }
       timer = setTimeout(() => {
         if (!cancelled) {
-          const { token, onboardingCompleted } = useAuthStore.getState()
-          if (token) {
-            navigate('/dashboard', { replace: true })
-          } else if (!onboardingCompleted) {
+          if (!onboardingCompleted) {
             navigate('/onboarding', { replace: true })
           } else {
             navigate('/login', { replace: true })
           }
         }
-      }, 800)
+      }, 250)
     })()
 
     return () => {
@@ -63,7 +65,7 @@ export default function LandingPage() {
     >
       <div className="flex flex-col items-center gap-3 animate-pulse pt-24">
         <img src={logo} width={80} />
-        <h2 className="font-semibold">LibreLinkUpDesktop</h2>
+        <h2 className="font-semibold">LibreLinkUp Desktop</h2>
       </div>
     </PublicLayout>
   )

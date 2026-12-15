@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Rectangle, screen } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import type { WindowMode } from './windowMode';
 
 export interface WindowState {
   width: number;
@@ -11,13 +12,16 @@ export interface WindowState {
 
 export class WindowStateManager {
   private stateFilePath: string;
-
   private state: WindowState;
+  private lastSavedKey = '';
+  private suspended = false;
+  private saveTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private windowName: string,
     private defaultState: WindowState,
-    private windowMode: 'overlay' | 'overlayTransparent' | 'windowed',
+    private windowMode: WindowMode,
+    private positionOnly = false,
   ) {
     const userDataPath = app.getPath('userData');
     this.stateFilePath = path.join(
@@ -25,11 +29,32 @@ export class WindowStateManager {
       `${windowName}-${windowMode}-window-state.json`,
     );
     this.state = this.readState();
+    this.lastSavedKey = this.serializeKey(this.state);
+  }
+
+  private serializeKey(s: WindowState): string {
+    return `${s.x ?? ''},${s.y ?? ''},${s.width},${s.height}`;
   }
 
   private readState(): WindowState {
     try {
       const parsed = JSON.parse(fs.readFileSync(this.stateFilePath, 'utf-8'));
+      if (this.positionOnly) {
+        if (
+          parsed &&
+          typeof parsed.x === 'number' &&
+          typeof parsed.y === 'number'
+        ) {
+          return {
+            width: this.defaultState.width,
+            height: this.defaultState.height,
+            x: parsed.x,
+            y: parsed.y,
+          };
+        }
+        return { ...this.defaultState };
+      }
+
       if (
         parsed &&
         typeof parsed.width === 'number' &&
@@ -39,19 +64,22 @@ export class WindowStateManager {
       ) {
         return parsed;
       }
-      return this.defaultState;
+      return { ...this.defaultState };
     } catch {
-      return this.defaultState;
+      return { ...this.defaultState };
     }
   }
 
-  private saveState(state: WindowState): void {
-    try {
-      fs.mkdirSync(path.dirname(this.stateFilePath), { recursive: true });
-      fs.writeFileSync(this.stateFilePath, JSON.stringify(state));
-    } catch (err) {
-      console.error('Failed to save window state:', err);
-    }
+  private saveStateAsync(state: WindowState): void {
+    const key = this.serializeKey(state);
+    if (key === this.lastSavedKey) return;
+    this.lastSavedKey = key;
+
+    const payload = JSON.stringify(state);
+    fs.promises
+      .mkdir(path.dirname(this.stateFilePath), { recursive: true })
+      .then(() => fs.promises.writeFile(this.stateFilePath, payload, 'utf-8'))
+      .catch((err) => console.error('Failed to save window state:', err));
   }
 
   private isVisibleOnAnyDisplay(bounds: WindowState): boolean {
@@ -70,49 +98,87 @@ export class WindowStateManager {
     });
   }
 
+  public setSuspended(suspended: boolean): void {
+    this.suspended = suspended;
+    if (suspended && this.saveTimeout !== null) {
+      clearTimeout(this.saveTimeout);
+      this.saveTimeout = null;
+    }
+  }
+
   public manage(window: BrowserWindow): void {
     this.restore(window);
 
-    let saveTimeout: ReturnType<typeof setTimeout> | null = null;
     const scheduleSave = () => {
-      if (saveTimeout !== null) {
-        clearTimeout(saveTimeout);
+      if (this.suspended) return;
+      if (this.saveTimeout !== null) {
+        clearTimeout(this.saveTimeout);
       }
-      saveTimeout = setTimeout(() => {
-        saveTimeout = null;
-        if (!window.isDestroyed()) {
+      this.saveTimeout = setTimeout(() => {
+        this.saveTimeout = null;
+        if (!this.suspended && !window.isDestroyed()) {
           this.save(window.getBounds());
         }
-      }, 300);
+      }, 1000);
     };
 
-    window.on('resize', scheduleSave);
+    if (!this.positionOnly) {
+      window.on('resize', scheduleSave);
+    }
     window.on('move', scheduleSave);
     window.on('closed', () => {
-      if (saveTimeout !== null) {
-        clearTimeout(saveTimeout);
-        saveTimeout = null;
+      if (this.saveTimeout !== null) {
+        clearTimeout(this.saveTimeout);
+        this.saveTimeout = null;
       }
     });
   }
 
-  private restore(window: BrowserWindow): void {
-    if (this.isVisibleOnAnyDisplay(this.state)) {
-      window.setBounds(this.state);
-    } else {
+  public restore(window: BrowserWindow): void {
+    if (window.isDestroyed()) return;
+    const target: WindowState = this.positionOnly
+      ? {
+          width: this.defaultState.width,
+          height: this.defaultState.height,
+          x: this.state.x,
+          y: this.state.y,
+        }
+      : this.state;
+
+    if (
+      typeof target.x === 'number' &&
+      typeof target.y === 'number' &&
+      this.isVisibleOnAnyDisplay(target)
+    ) {
       window.setBounds({
-        width: this.defaultState.width,
-        height: this.defaultState.height,
+        x: Math.round(target.x),
+        y: Math.round(target.y),
+        width: Math.round(target.width),
+        height: Math.round(target.height),
       });
+    } else {
+      window.setSize(
+        Math.round(this.defaultState.width),
+        Math.round(this.defaultState.height),
+      );
     }
   }
 
   private save(bounds: Rectangle): void {
-    this.state = {
-      ...this.state,
-      ...bounds,
-    };
-    this.saveState(this.state);
+    if (this.positionOnly) {
+      this.state = {
+        width: this.defaultState.width,
+        height: this.defaultState.height,
+        x: bounds.x,
+        y: bounds.y,
+      };
+    } else {
+      this.state = {
+        ...this.state,
+        ...bounds,
+      };
+    }
+    this.saveStateAsync(this.state);
   }
 
   public getState(): WindowState {

@@ -1,99 +1,213 @@
 /* eslint global-require: off, no-console: off, promise/always-return: off */
-import path from "path"
-import { app, BrowserWindow, shell } from "electron"
-// import { autoUpdater } from "electron-updater"
-// import log from "electron-log"
-import MenuBuilder from "./menu"
-import { resolveHtmlPath } from "./util"
+import path from 'path';
+import { app, BrowserWindow, session, shell } from 'electron';
+import MenuBuilder from './menu';
+import { resolveHtmlPath } from './util';
 import { WindowStateManager, WindowState } from './windowState';
-import { WindowModeManager } from "./windowMode";
-import { registerWindowHandlers, destroyWindowHandlers } from "./windowHandler";
-import { registerLogoutHandler, destroyLogoutHandler } from "./logoutHandler";
-import { registerRefreshHandler, destroyRefreshHandler } from "./refreshHandler";
-import { registerAlertHandler, destroyAlertHandler } from "./alertHandler";
-import { registerTrayHandler, destroyTrayHandler, setTrayMainWindow } from "./trayHandler";
-import { registerReportHandlers, destroyReportHandlers } from "./reportHandler";
-import { registerStartupHandler, destroyStartupHandler } from "./startupHandler";
-import { registerCloudflareHandlers, destroyCloudflareHandlers } from "./cloudflareHandler";
+import { getMainWindowModeManager, WindowMode } from './windowMode';
+import { registerWindowHandlers, destroyWindowHandlers } from './windowHandler';
+import { registerLogoutHandler, destroyLogoutHandler } from './logoutHandler';
+import { registerRefreshHandler, destroyRefreshHandler } from './refreshHandler';
+import { registerAlertHandler, destroyAlertHandler } from './alertHandler';
+import {
+  registerTrayHandler,
+  destroyTrayHandler,
+  setTrayMainWindow,
+} from './trayHandler';
+import {
+  registerReportHandlers,
+  destroyReportHandlers,
+  flushGlucoseHistorySync,
+} from './reportHandler';
+import {
+  registerStartupHandler,
+  destroyStartupHandler,
+} from './startupHandler';
+import {
+  registerCloudflareHandlers,
+  destroyCloudflareHandlers,
+} from './cloudflareHandler';
 import { destroyTray } from './../renderer/lib/trayManager';
 
-// class AppUpdater {
-//   constructor() {
-//     log.transports.file.level = 'info'
-//     autoUpdater.logger = log
-//     autoUpdater.checkForUpdatesAndNotify()
-//   }
-// }
+// Minimize Chromium disk I/O & memory footprint:
+// - API calls are always no-cache (no HTTP disk cache or shader disk cache needed)
+// - Disable background networking, component updater, and domain reliability telemetry
+// - Guide V8 to optimize for low memory footprint and collect garbage earlier
+app.commandLine.appendSwitch('disable-http-cache');
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+app.commandLine.appendSwitch('disk-cache-size', '1');
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-domain-reliability');
+app.commandLine.appendSwitch(
+  'js-flags',
+  '--optimize-for-size --max-old-space-size=96',
+);
 
-let mainWindow: BrowserWindow | null = null
-let isQuitting = false
-
-if (process.env.NODE_ENV === 'production') {
-  const sourceMapSupport = require('source-map-support')
-  sourceMapSupport.install()
+// In opaque overlay mode (default), disable GPU hardware acceleration to eliminate GPU/VRAM overhead
+// and avoid competing with fullscreen games; keep GPU enabled for transparent DWM alpha composition.
+if (getMainWindowModeManager().getWindowMode() !== 'overlayTransparent') {
+  app.disableHardwareAcceleration();
 }
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('rocks.poopjournal.librelinkupdesktop');
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
+let mainWindow: BrowserWindow | null = null;
+let mainWindowStateManager: WindowStateManager | null = null;
+let isQuitting = false;
+let currentPresentation: 'auth' | 'dashboard' = 'dashboard';
+
 const isDebug =
-  process.env.NODE_ENV === 'development' || process.env.DEBUG_PROD === 'true'
+  process.env.NODE_ENV === 'development' || process.env.DEBUG_PROD === 'true';
 
 if (isDebug) {
-  require('electron-debug')()
+  require('electron-debug')();
 }
 
 const installExtensions = async () => {
-  const installer = require('electron-devtools-installer')
-  const forceDownload = !!process.env.UPGRADE_EXTENSIONS
-  const extensions = ['REACT_DEVELOPER_TOOLS']
+  const installer = require('electron-devtools-installer');
+  const forceDownload = !!process.env.UPGRADE_EXTENSIONS;
+  const extensions = ['REACT_DEVELOPER_TOOLS'];
 
   return installer
     .default(
       extensions.map((name) => installer[name]),
-      forceDownload
+      forceDownload,
     )
-    .catch(console.log)
-}
+    .catch(console.log);
+};
 
-const windowModeManager = new WindowModeManager('main-window');
-const windowMode = windowModeManager.getWindowMode();
+const OVERLAY_DEFAULT: WindowState = { width: 340, height: 150 };
+const TRANSPARENT_DEFAULT: WindowState = { width: 290, height: 54 };
+
+const getWindowOptions = (
+  windowMode: WindowMode,
+  alwaysOnTop: boolean,
+): Electron.BrowserWindowConstructorOptions => {
+  const baseOptions: Electron.BrowserWindowConstructorOptions = {
+    show: false,
+    title: 'LibreLinkUp Desktop',
+    minWidth: 240,
+    minHeight: 76,
+    webPreferences: {
+      webSecurity: false,
+      spellcheck: false,
+      v8CacheOptions: 'none',
+      preload: app.isPackaged
+        ? path.join(__dirname, 'preload.js')
+        : path.join(__dirname, '../../.erb/dll/preload.js'),
+    },
+    resizable: true,
+    movable: true,
+    frame: false,
+    alwaysOnTop,
+  };
+
+  if (windowMode === 'overlayTransparent') {
+    return {
+      ...baseOptions,
+      width: TRANSPARENT_DEFAULT.width,
+      height: TRANSPARENT_DEFAULT.height,
+      minWidth: 260,
+      minHeight: 48,
+      transparent: true,
+      resizable: false,
+      hasShadow: false,
+    };
+  }
+
+  return {
+    ...baseOptions,
+    width: OVERLAY_DEFAULT.width,
+    height: OVERLAY_DEFAULT.height,
+  };
+};
+
+export const suspendMainWindowState = (suspended: boolean) => {
+  mainWindowStateManager?.setSuspended(suspended);
+};
+
+export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const modeManager = getMainWindowModeManager();
+  const mode = modeManager.getWindowMode();
+  const pinned = modeManager.getAlwaysOnTop();
+
+  if (kind === 'auth') {
+    if (currentPresentation === 'auth') return;
+    currentPresentation = 'auth';
+    mainWindowStateManager?.setSuspended(true);
+    mainWindow.setAlwaysOnTop(false);
+    mainWindow.setResizable(true);
+    mainWindow.setMinimumSize(640, 560);
+    mainWindow.setSize(780, 740);
+    mainWindow.center();
+    return;
+  }
+
+  currentPresentation = 'dashboard';
+  if (mode === 'overlayTransparent') {
+    mainWindow.setMinimumSize(260, 48);
+    mainWindow.setResizable(false);
+    mainWindowStateManager?.restore(mainWindow);
+  } else {
+    mainWindow.setMinimumSize(240, 76);
+    mainWindow.setResizable(true);
+    mainWindowStateManager?.restore(mainWindow);
+  }
+  mainWindow.setAlwaysOnTop(pinned, pinned ? 'floating' : 'normal');
+  mainWindowStateManager?.setSuspended(false);
+};
 
 const createWindow = async () => {
   if (isDebug) {
-    await installExtensions()
+    await installExtensions();
   }
 
-  const windowOptions = getWindowOptions(windowMode);
+  const modeManager = getMainWindowModeManager();
+  const windowMode = modeManager.getWindowMode();
+  const alwaysOnTop = modeManager.getAlwaysOnTop();
+
+  const windowOptions = getWindowOptions(windowMode, alwaysOnTop);
 
   mainWindow = new BrowserWindow(windowOptions);
-
   mainWindow.isPrimary = true;
 
-  // 👉 save window state
-  const defaultWindowState: WindowState = {
-    width: 1024,
-    height: 728,
-  };
+  const defaultState =
+    windowMode === 'overlayTransparent' ? TRANSPARENT_DEFAULT : OVERLAY_DEFAULT;
+  mainWindowStateManager = new WindowStateManager(
+    'main',
+    defaultState,
+    windowMode,
+    windowMode === 'overlayTransparent',
+  );
+  mainWindowStateManager.manage(mainWindow);
 
-  if(windowMode !== 'overlayTransparent') {
-    const windowStateManager = new WindowStateManager('main', defaultWindowState, windowMode);
-    windowStateManager.manage(mainWindow);
+  if (alwaysOnTop) {
+    mainWindow.setAlwaysOnTop(true, 'floating');
   }
 
-  mainWindow.loadURL(resolveHtmlPath('index.html'))
+  mainWindow.loadURL(resolveHtmlPath('index.html'));
 
   mainWindow.on('ready-to-show', () => {
     if (!mainWindow) {
-      throw new Error('"mainWindow" is not defined')
+      throw new Error('"mainWindow" is not defined');
     }
     if (process.env.START_MINIMIZED) {
-      mainWindow.minimize()
-      mainWindow.focus()
+      mainWindow.minimize();
     } else {
-      mainWindow.show()
+      mainWindow.show();
     }
 
     setTrayMainWindow(mainWindow);
-
-  })
+  });
 
   mainWindow.on('close', (event) => {
     if (process.platform === 'darwin' && !isQuitting) {
@@ -103,147 +217,114 @@ const createWindow = async () => {
           mainWindow.hide();
         }
       } catch {
-        // no-op: window may already be tearing down under hot-reload
+        // no-op
       }
-      return;
     }
-    // allow close on non-mac or when quitting
   });
-
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    mainWindowStateManager = null;
     setTrayMainWindow(null);
     destroyTray();
-  })
+  });
 
-  const menuBuilder = new MenuBuilder(mainWindow)
-  menuBuilder.buildMenu()
+  if (process.platform === 'darwin' || isDebug) {
+    const menuBuilder = new MenuBuilder(mainWindow);
+    menuBuilder.buildMenu();
+  } else {
+    mainWindow.setMenu(null);
+  }
 
-  // Open http/https urls in the user's browser
   mainWindow.webContents.setWindowOpenHandler((edata) => {
     if (/^https?:\/\//i.test(edata.url)) {
       shell.openExternal(edata.url);
     }
     return { action: 'deny' };
-  })
+  });
+};
 
-  // Remove this if your app does not use auto updates
-  // eslint-disable-next-line
-  // new AppUpdater()
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    flushGlucoseHistorySync();
+  });
+
+  app.on('will-quit', () => {
+    flushGlucoseHistorySync();
+    destroyWindowHandlers();
+    destroyLogoutHandler();
+    destroyRefreshHandler();
+    destroyAlertHandler();
+    destroyTrayHandler();
+    destroyReportHandlers();
+    destroyStartupHandler();
+    destroyCloudflareHandlers();
+    destroyTray();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+
+  app
+    .whenReady()
+    .then(() => {
+      // Strip Set-Cookie headers from LibreView & Cloudflare Worker API responses:
+      // both authenticate strictly via Bearer/key headers, so ignoring Set-Cookie
+      // stops Chromium from flushing SQLite Network\Cookies & Cookies-journal to disk every minute.
+      session.defaultSession.webRequest.onHeadersReceived(
+        {
+          urls: [
+            'https://*.libreview.io/*',
+            'https://*.libreview.ru/*',
+            'https://*.workers.dev/*',
+          ],
+        },
+        (details, callback) => {
+          const headers = details.responseHeaders;
+          if (headers) {
+            for (const key of Object.keys(headers)) {
+              if (key.toLowerCase() === 'set-cookie') {
+                delete headers[key];
+              }
+            }
+          }
+          callback({ responseHeaders: headers });
+        },
+      );
+
+      createWindow();
+      app.on('activate', () => {
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          createWindow();
+        } else {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      });
+    })
+    .catch(console.log);
+
+  registerWindowHandlers();
+  registerLogoutHandler();
+  registerRefreshHandler();
+  registerAlertHandler();
+  registerTrayHandler();
+  registerReportHandlers();
+  registerStartupHandler();
+  registerCloudflareHandlers();
 }
-
-const getWindowOptions = (windowMode: 'overlay' | 'windowed' | 'overlayTransparent'): Electron.BrowserWindowConstructorOptions => {
-
-  const RESOURCES_PATH = app.isPackaged
-    ? path.join(process.resourcesPath, 'assets')
-    : path.join(__dirname, '../../assets')
-
-  const getAssetPath = (...paths: string[]): string => {
-    return path.join(RESOURCES_PATH, ...paths)
-  }
-
-  const baseOptions: Electron.BrowserWindowConstructorOptions = {
-    show: false,
-    minWidth: 200,
-    minHeight: 45,
-    // icon: getAssetPath('icon.png'),
-    webPreferences: {
-      webSecurity: false,
-      preload: app.isPackaged
-        ? path.join(__dirname, 'preload.js')
-        : path.join(__dirname, '../../.erb/dll/preload.js'),
-    },
-    resizable: true,
-    movable: true,
-  };
-
-  if (windowMode === 'overlay') {
-    return {
-      ...baseOptions,
-      width: 800,
-      height: 600,
-      alwaysOnTop: true,
-      frame: false,
-    };
-  }
-  if (windowMode === 'overlayTransparent') {
-    return {
-      ...baseOptions,
-      width: 240,
-      height: 48,
-      alwaysOnTop: true,
-      frame: false,
-      transparent: true,
-      resizable: false,
-      hasShadow: false,
-    };
-  }
-  else if (windowMode === 'windowed') {
-    return {
-      ...baseOptions,
-      width: 1024,
-      height: 728,
-      frame: true,
-    };
-  }
-
-  return baseOptions;
-}
-
-
-/**
- * Add event listeners...
- */
-
-app.on('before-quit', () => {
-  isQuitting = true;
-});
-
-app.on('will-quit', () => {
-  destroyWindowHandlers();
-  destroyLogoutHandler();
-  destroyRefreshHandler();
-  destroyAlertHandler();
-  destroyTrayHandler();
-  destroyReportHandlers();
-  destroyStartupHandler();
-  destroyCloudflareHandlers();
-  destroyTray();
-});
-
-app.on('window-all-closed', () => {
-  // Respect the OSX convention of having the application in memory even
-  // after all windows have been closed
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
-
-app
-  .whenReady()
-  .then(() => {
-    createWindow();
-    app.on('activate', () => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        createWindow();
-      } else {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-      }
-    });
-  })
-  .catch(console.log);
-
-
-registerWindowHandlers();
-registerLogoutHandler();
-registerRefreshHandler();
-registerAlertHandler();
-registerTrayHandler();
-registerReportHandlers();
-registerStartupHandler();
-registerCloudflareHandlers();
 
 export const getMainWindow = () => mainWindow;

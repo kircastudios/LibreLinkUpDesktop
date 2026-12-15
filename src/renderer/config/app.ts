@@ -71,10 +71,6 @@ const windowModes: DropdownConfigType[] = [
     label: 'Overlay (Transparent)',
     value: 'overlayTransparent',
   },
-  {
-    label: 'Windowed',
-    value: 'windowed',
-  },
 ];
 
 export {

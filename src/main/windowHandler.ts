@@ -1,7 +1,11 @@
 import { BrowserWindow, ipcMain, app, shell } from 'electron';
 import path from 'path';
 import { resolveHtmlPath } from './util';
-import { WindowModeManager } from './windowMode';
+import { getMainWindowModeManager } from './windowMode';
+import {
+  applyMainWindowPresentation,
+  getMainWindow,
+} from './main';
 
 const ALLOWED_WINDOW_ROUTES = new Set([
   '/settings/general',
@@ -16,8 +20,7 @@ const ALLOWED_WINDOW_ROUTES = new Set([
 
 export const registerWindowHandlers = () => {
   const windowCache = new Map<string, BrowserWindow>();
-
-  const windowModeManager = new WindowModeManager('main-window');
+  const windowModeManager = getMainWindowModeManager();
 
   // 👉 register window handlers
   ipcMain.on('open-new-window', (_event, rawUrl, rawWidth, rawHeight) => {
@@ -45,7 +48,9 @@ export const registerWindowHandlers = () => {
     const existing = windowCache.get(cacheKey);
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore();
-      const currentRoute = new URL(existing.webContents.getURL() || 'about:blank').searchParams.get('route');
+      const currentRoute = new URL(
+        existing.webContents.getURL() || 'about:blank',
+      ).searchParams.get('route');
       if (currentRoute !== rawUrl) {
         existing.loadURL(buildTargetUrl(rawUrl));
       }
@@ -57,13 +62,20 @@ export const registerWindowHandlers = () => {
     const newWindow = new BrowserWindow({
       width: safeWidth,
       height: safeHeight,
+      title: 'LibreLinkUp Desktop',
+      autoHideMenuBar: process.platform !== 'darwin',
       webPreferences: {
         webSecurity: false,
+        spellcheck: false,
+        v8CacheOptions: 'none',
         preload: app.isPackaged
           ? path.join(__dirname, 'preload.js')
           : path.join(__dirname, '../../.erb/dll/preload.js'),
       },
     });
+    if (process.platform !== 'darwin' && process.env.NODE_ENV !== 'development') {
+      newWindow.setMenu(null);
+    }
 
     newWindow.webContents.setWindowOpenHandler((edata) => {
       if (/^https?:\/\//i.test(edata.url)) {
@@ -82,25 +94,62 @@ export const registerWindowHandlers = () => {
     });
   });
 
-  ipcMain.on(
-    'set-window-mode',
-    (event, mode: 'overlay' | 'windowed' | 'overlayTransparent') => {
-      windowModeManager.setWindowMode(mode);
+  ipcMain.on('set-window-mode', (_event, mode: string) => {
+    windowModeManager.setWindowMode(mode);
 
-      // in order to change window options we need to restart
-      app.relaunch();
-      app.exit();
-    },
-  );
+    // Changing transparent/frame options requires restarting Electron
+    app.relaunch();
+    app.exit();
+  });
 
   ipcMain.handle('get-window-mode', () => {
     return windowModeManager.getWindowMode();
   });
+
+  ipcMain.handle('get-always-on-top', () => {
+    return windowModeManager.getAlwaysOnTop();
+  });
+
+  ipcMain.handle('set-always-on-top', (_event, rawFlag: unknown) => {
+    const flag = Boolean(rawFlag);
+    windowModeManager.setAlwaysOnTop(flag);
+    const mainWin = getMainWindow();
+    if (mainWin && !mainWin.isDestroyed()) {
+      mainWin.setAlwaysOnTop(flag, flag ? 'floating' : 'normal');
+    }
+    return { ok: true, alwaysOnTop: flag };
+  });
+
+  ipcMain.on('set-window-presentation', (event, kind: unknown) => {
+    if (kind !== 'auth' && kind !== 'dashboard') return;
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    const mainWin = getMainWindow();
+    if (!senderWin || !mainWin || senderWin.id !== mainWin.id) return;
+    applyMainWindowPresentation(kind);
+  });
+
+  ipcMain.on('window-minimize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) {
+      win.minimize();
+    }
+  });
+
+  ipcMain.on('window-close', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) {
+      win.close();
+    }
+  });
 };
 
 export const destroyWindowHandlers = () => {
-  // 👉 destroy window handlers
   ipcMain.removeAllListeners('open-new-window');
   ipcMain.removeAllListeners('set-window-mode');
+  ipcMain.removeAllListeners('set-window-presentation');
+  ipcMain.removeAllListeners('window-minimize');
+  ipcMain.removeAllListeners('window-close');
   ipcMain.removeHandler('get-window-mode');
+  ipcMain.removeHandler('get-always-on-top');
+  ipcMain.removeHandler('set-always-on-top');
 };

@@ -264,5 +264,17 @@
   "OnbLocalOnlyLabel": "Μόνο τοπικά (ανοιχτή εφαρμογή)",
   "OnbCriticalSoundNote": "Οι ήχοι ειδοποίησης παίζουν από προεπιλογή μόνο σε κρίσιμα όρια (<{{uLow}} ή >{{uHigh}} mg/dL).",
   "OnbBackToAppBtn": "Αποθήκευση & επιστροφή",
-  "OnbStartAppBtn": "Έναρξη παρακολούθησης"
+  "OnbStartAppBtn": "Έναρξη παρακολούθησης",
+  "PinAlwaysOnTopTooltip": "Καρφίτσωμα πάντα στην κορυφή",
+  "UnpinAlwaysOnTopTooltip": "Ξεκαρφίτσωμα από την κορυφή",
+  "SensorWarmupShort": "Προθέρμανση: {{minutes}} λ.",
+  "SignalLostShort": "Χωρίς σήμα",
+  "SignalLostAgeHint": "Τελευταία μέτρηση πριν {{minutes}} λ.",
+  "NoSensorShort": "Χωρίς αισθητήρα",
+  "SignalLossAlertTitle": "Ειδοποίηση απώλειας σήματος",
+  "SignalLossAlertDesc": "Ειδοποίηση και καθαρισμός οθόνης αν δεν υπάρξουν δεδομένα για {{minutes}} λεπτά.",
+  "SignalLossTimeoutLabel": "Χρόνος απώλειας σήματος (5–60 λ.)",
+  "MinutesUnit": "λ.",
+  "ShakeWindowLabel": "Δόνηση παραθύρου στην ειδοποίηση",
+  "BringToFrontNoFocusDesc": "Εμφανίζει το παράθυρο μπροστά χωρίς να κλέβει την εστίαση από παιχνίδια ή εφαρμογές."
 }

@@ -21,11 +21,10 @@ import { useReportStore } from '@/stores/reportStore';
 import { useAlertStore } from '@/stores/alertStore';
 import {
   getAutoLaunch,
-  getLocalStorageWindowMode,
   parseCloudWorkerUrl,
   sendRefreshPrimaryWindow,
   setAutoLaunch,
-  setWindowMode,
+  setWindowPresentation,
 } from '@/lib/utils';
 import {
   ArrowLeftIcon,
@@ -103,13 +102,9 @@ export default function OnboardingPage() {
   const [autoLaunchEnabled, setAutoLaunchEnabled] = useState(false);
 
   useEffect(() => {
-    getLocalStorageWindowMode()
-      .then((mode) => {
-        if (mode && mode !== 'windowed') {
-          setWindowMode('windowed');
-        }
-      })
-      .catch(() => {});
+    if (!fromSettings) {
+      setWindowPresentation('auth');
+    }
 
     getAutoLaunch()
       .then((res) => {
@@ -117,7 +112,7 @@ export default function OnboardingPage() {
         setAutoLaunchEnabled(res.enabled);
       })
       .catch(() => {});
-  }, []);
+  }, [fromSettings]);
 
   const handleLanguageChange = (val: string) => {
     setSelectedLang(val);

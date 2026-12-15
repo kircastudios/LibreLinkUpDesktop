@@ -4,6 +4,8 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from "electron"
 
 const ALLOWED_INVOKE_CHANNELS = new Set([
   'get-window-mode',
+  'get-always-on-top',
+  'set-always-on-top',
   'get-alert-sound-file',
   'upload-custom-alert-sound',
   'save-glucose-readings',
@@ -19,11 +21,15 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
 const ALLOWED_SEND_CHANNELS = new Set([
   'open-new-window',
   'set-window-mode',
+  'set-window-presentation',
+  'window-minimize',
+  'window-close',
   'logout',
   'refresh-all',
   'refresh-primary',
   'trigger-warning-alerts',
   'update-tray-number',
+  'update-tray-status',
   'create-tray',
   'destroy-tray',
 ])

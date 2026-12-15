@@ -1,6 +1,7 @@
 {
   "name": "rocks.poopjournal.librelinkupdesktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "description": "LibreLinkUp Desktop",
   "author": "Yuran Fernando, Crazy Marvin & Contributors (original), enhanced fork by kircastudios",
   "license": "Apache-2.0",
   "homepage": "https://github.com/kircastudios/LibreLinkUpDesktop",
@@ -177,12 +178,13 @@
     "webpack-merge": "^6.0.1"
   },
   "build": {
-    "productName": "LibreLinkUpDesktop",
+    "productName": "LibreLinkUp Desktop",
     "appId": "rocks.poopjournal.librelinkupdesktop",
     "asar": true,
     "asarUnpack": "**\\*.{node,dll}",
     "files": [
       "dist",
+      "!dist/**/*.map",
       "node_modules",
       "package.json"
     ],
@@ -220,6 +222,7 @@
       "artifactName": "${productName}-${version}-${arch}.dmg"
     },
     "win": {
+      "executableName": "LibreLinkUpDesktop",
       "target": [
         {
           "target": "nsis",
@@ -269,18 +272,18 @@
       "artifactName": "${productName}-${version}-${arch}.deb"
     },
     "nsis": {
-      "artifactName": "${productName}-${version}-${arch}-setup.exe",
+      "artifactName": "LibreLinkUpDesktop-${version}-${arch}-setup.exe",
       "oneClick": false,
       "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "assets/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "LibreLinkUpDesktop"
+      "shortcutName": "LibreLinkUp Desktop"
     },
     "msi": {
-      "artifactName": "${productName}-${version}-${arch}.msi",
-      "shortcutName": "LibreLinkUpDesktop"
+      "artifactName": "LibreLinkUpDesktop-${version}-${arch}.msi",
+      "shortcutName": "LibreLinkUp Desktop"
     },
     "directories": {
       "app": "release/app",

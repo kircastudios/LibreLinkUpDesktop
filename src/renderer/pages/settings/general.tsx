@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next"
 import {
   sendRefreshPrimaryWindow,
   setWindowMode,
-  getLocalStorageWindowMode,
+  getWindowMode,
   getTrayVisibility,
   setTrayVisibility,
   getAutoLaunch,
@@ -93,10 +93,10 @@ export default function SettingsGeneralPage() {
     setWindowMode(value);
   }
 
-  const [currentWindowMode, setCurrentWindowMode] = useState<null | string>(null);
+  const [currentWindowMode, setCurrentWindowMode] = useState<'overlay' | 'overlayTransparent'>('overlay');
   useEffect(() => {
     const fetchWindowMode = async () => {
-      const mode = await getLocalStorageWindowMode();
+      const mode = await getWindowMode();
       setCurrentWindowMode(mode);
     };
     fetchWindowMode();
@@ -199,7 +199,7 @@ export default function SettingsGeneralPage() {
 
         <div className="flex flex-row justify-between gap-4">
           <p className="text-muted-foreground">{t('WindowMode')}</p>
-          <Select key={currentWindowMode} onValueChange={handleSetWindowMode} defaultValue={currentWindowMode ?? 'windowed'}>
+          <Select value={currentWindowMode} onValueChange={handleSetWindowMode}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t("SelectMode")} />
             </SelectTrigger>
