@@ -3,6 +3,7 @@ import path from 'path';
 import { resolveHtmlPath } from './util';
 import { getMainWindowModeManager } from './windowMode';
 import {
+  applyMainWindowAlwaysOnTop,
   applyMainWindowPresentation,
   getMainWindow,
 } from './main';
@@ -115,7 +116,8 @@ export const registerWindowHandlers = () => {
     windowModeManager.setAlwaysOnTop(flag);
     const mainWin = getMainWindow();
     if (mainWin && !mainWin.isDestroyed()) {
-      mainWin.setAlwaysOnTop(flag, flag ? 'floating' : 'normal');
+      applyMainWindowAlwaysOnTop(mainWin, flag, true);
+      return { ok: true, alwaysOnTop: mainWin.isAlwaysOnTop() };
     }
     return { ok: true, alwaysOnTop: flag };
   });
@@ -134,6 +136,12 @@ export const registerWindowHandlers = () => {
       typeof mainWin.setSkipTaskbar === 'function'
     ) {
       mainWin.setSkipTaskbar(flag);
+      // Re-assert Always-on-Top after changing taskbar style so Windows 11 DWM preserves Z-order
+      applyMainWindowAlwaysOnTop(
+        mainWin,
+        windowModeManager.getAlwaysOnTop(),
+        true,
+      );
     }
     return { ok: true, skipTaskbar: flag };
   });

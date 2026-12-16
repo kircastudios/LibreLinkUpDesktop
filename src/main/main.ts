@@ -137,6 +137,38 @@ export const suspendMainWindowState = (suspended: boolean) => {
   mainWindowStateManager?.setSuspended(suspended);
 };
 
+/**
+ * Applies true TopMost Z-order on Windows 11 & macOS without stealing focus.
+ * - Uses 'screen-saver' level (+1) because Electron's default 'floating' level is
+ *   placed BELOW the Windows Taskbar and gets demoted by fullscreen/borderless apps.
+ * - Forces a false->true reset + moveTop() when pinning so Windows DWM reliably
+ *   recalculates Z-order even after setSkipTaskbar() or focus changes.
+ */
+export const applyMainWindowAlwaysOnTop = (
+  win: BrowserWindow | null,
+  pinned: boolean,
+  forceReset = false,
+) => {
+  if (!win || win.isDestroyed()) return;
+  if (pinned) {
+    if (forceReset) {
+      win.setAlwaysOnTop(false);
+    }
+    win.setAlwaysOnTop(true, 'screen-saver', 1);
+    if (process.platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
+    if (win.isVisible() && !win.isMinimized()) {
+      win.moveTop();
+    }
+  } else {
+    win.setAlwaysOnTop(false, 'normal');
+    if (process.platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(false);
+    }
+  }
+};
+
 export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const modeManager = getMainWindowModeManager();
@@ -148,7 +180,7 @@ export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
     if (currentPresentation === 'auth') return;
     currentPresentation = 'auth';
     mainWindowStateManager?.setSuspended(true);
-    mainWindow.setAlwaysOnTop(false);
+    applyMainWindowAlwaysOnTop(mainWindow, false);
     if (typeof mainWindow.setSkipTaskbar === 'function') {
       mainWindow.setSkipTaskbar(false);
     }
@@ -169,10 +201,11 @@ export const applyMainWindowPresentation = (kind: 'auth' | 'dashboard') => {
     mainWindow.setResizable(true);
     mainWindowStateManager?.restore(mainWindow);
   }
-  mainWindow.setAlwaysOnTop(pinned, pinned ? 'floating' : 'normal');
+  // Apply skipTaskbar BEFORE Always-on-Top so Windows 11 DWM never demotes TopMost Z-order
   if (typeof mainWindow.setSkipTaskbar === 'function') {
     mainWindow.setSkipTaskbar(skipTaskbar);
   }
+  applyMainWindowAlwaysOnTop(mainWindow, pinned, true);
   mainWindowStateManager?.setSuspended(false);
 };
 
@@ -201,9 +234,7 @@ const createWindow = async () => {
   );
   mainWindowStateManager.manage(mainWindow);
 
-  if (alwaysOnTop) {
-    mainWindow.setAlwaysOnTop(true, 'floating');
-  }
+  applyMainWindowAlwaysOnTop(mainWindow, alwaysOnTop, false);
 
   mainWindow.loadURL(resolveHtmlPath('index.html'));
 
@@ -215,10 +246,36 @@ const createWindow = async () => {
       mainWindow.minimize();
     } else {
       mainWindow.show();
+      if (
+        currentPresentation === 'dashboard' &&
+        modeManager.getAlwaysOnTop()
+      ) {
+        applyMainWindowAlwaysOnTop(mainWindow, true, true);
+      }
     }
 
     setTrayMainWindow(mainWindow);
   });
+
+  // On Windows 11, focus shifts to borderless games, fullscreen video, or taskbar can demote
+  // TopMost Z-order. Re-assert focus-safely on blur/move when pinned in dashboard mode.
+  const reassertPinnedTopMost = () => {
+    if (
+      !mainWindow ||
+      mainWindow.isDestroyed() ||
+      currentPresentation !== 'dashboard' ||
+      !modeManager.getAlwaysOnTop() ||
+      !mainWindow.isVisible() ||
+      mainWindow.isMinimized()
+    ) {
+      return;
+    }
+    mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+    mainWindow.moveTop();
+  };
+
+  mainWindow.on('blur', reassertPinnedTopMost);
+  mainWindow.on('moved', reassertPinnedTopMost);
 
   mainWindow.on('close', (event) => {
     if (process.platform === 'darwin' && !isQuitting) {

@@ -1,6 +1,10 @@
 import { ipcMain, app, BrowserWindow, Rectangle } from 'electron';
 import { pathToFileURL } from 'url';
-import { getMainWindow, suspendMainWindowState } from './main';
+import {
+  applyMainWindowAlwaysOnTop,
+  getMainWindow,
+  suspendMainWindowState,
+} from './main';
 import { getMainWindowModeManager } from './windowMode';
 import path from 'path';
 import fs from 'fs';
@@ -164,7 +168,8 @@ export const registerAlertHandler = () => {
       if (!mainWindow.isVisible()) {
         mainWindow.showInactive();
       }
-      mainWindow.setAlwaysOnTop(true, 'pop-up-menu');
+      mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+      mainWindow.moveTop();
 
       if (restoreTopTimer !== null) {
         clearTimeout(restoreTopTimer);
@@ -174,7 +179,7 @@ export const registerAlertHandler = () => {
         const win = getMainWindow();
         if (!win || win.isDestroyed()) return;
         const pinned = modeManager.getAlwaysOnTop();
-        win.setAlwaysOnTop(pinned, pinned ? 'floating' : 'normal');
+        applyMainWindowAlwaysOnTop(win, pinned, false);
       }, 3500);
     }
 

@@ -179,6 +179,7 @@
   },
   "build": {
     "productName": "LibreLinkUp Desktop",
+    "buildVersion": "0.3.2.1",
     "appId": "rocks.poopjournal.librelinkupdesktop",
     "asar": true,
     "asarUnpack": "**\\*.{node,dll}",

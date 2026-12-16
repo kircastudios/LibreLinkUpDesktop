@@ -11,7 +11,7 @@
 [![Electron](https://img.shields.io/badge/Electron-34-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-24%2F7%20Free%20Tier-F38020?style=flat-square&logo=cloudflare&logoColor=white)](./cloud-tracker/README.md)
 
-[Download Windows Setup (`v0.3.2`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
+[Download Windows Setup (`v0.3.2.1`)](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest) · [Sample Doctor PDF Report](./docs/examples/sample-doctor-report.pdf) · [24/7 Cloud Guide (EN)](./cloud-tracker/README.md) · [7/24 Bulut Rehberi (TR)](./cloud-tracker/README_TR.md)
 
 </div>
 
@@ -42,7 +42,7 @@ Enhanced fork of [`Crazy-Marvin/LibreLinkUpDesktop`](https://github.com/Crazy-Ma
 ## Quick Start
 
 ### 1. Install on Windows
-1. Download **`LibreLinkUpDesktop-0.3.2-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
+1. Download **`LibreLinkUpDesktop-0.3.2.1-x64-setup.exe`** from the [**Latest Release**](https://github.com/kircastudios/LibreLinkUpDesktop/releases/latest).
 2. Run the installer (if Windows SmartScreen prompts for an open-source unsigned build, click **More info → Run anyway**).
 3. Follow the welcome wizard to select your language, sign in with your **LibreLinkUp follower** account, and optionally enable **24/7 Cloudflare Cloud**.
 
@@ -77,7 +77,7 @@ npm run package
 | --- | --- |
 | ![Live Dashboard](./docs/examples/01-dashboard.png) | ![Doctor PDF Report Settings](./docs/examples/09-settings-report.png) |
 
-| 4-Tier Alerts & Critical-Only Sound | Built-in Cloudflare 24/7 Cloud Wizard |
+| 4-Tier Alerts, Signal Loss & Window Shake | Built-in Cloudflare 24/7 Cloud Wizard |
 | --- | --- |
 | ![Alert Settings](./docs/examples/08-settings-alert.png) | ![Cloudflare Setup Wizard](./docs/examples/05-onboarding-cloudflare-wizard.png) |
 
